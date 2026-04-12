@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import {
   Shield,
   BellRing,
@@ -10,6 +11,8 @@ import {
   HelpCircle,
   Lock,
   Network,
+  Menu,
+  X,
 } from "lucide-react";
 import { Screen } from "../types";
 
@@ -26,6 +29,35 @@ export const Layout = ({
   onScreenChange,
   onLogout,
 }: LayoutProps) => {
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileSidebarOpen]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileSidebarOpen]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = () => {
+      if (mq.matches) setMobileSidebarOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
     { id: "cameras", label: "Live Cameras", icon: Video },
@@ -38,9 +70,22 @@ export const Layout = ({
   return (
     <div className="min-h-screen bg-background text-white flex flex-col overflow-hidden">
       {/* TopAppBar */}
-      <header className="fixed top-0 w-full z-50 flex justify-between items-center px-6 h-16 bg-background shadow-[0_0_15px_rgba(0,255,170,0.05)] border-b border-white/5">
-        <div className="flex items-center gap-8">
-          <span className="text-xl font-black tracking-widest text-primary-glow font-headline uppercase">
+      <header className="fixed top-0 w-full z-60 flex justify-between items-center px-4 sm:px-6 h-16 bg-background shadow-[0_0_15px_rgba(0,255,170,0.05)] border-b border-white/5">
+        <div className="flex items-center gap-3 md:gap-8 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen((o) => !o)}
+            className="md:hidden shrink-0 p-2 -ml-1 text-primary-glow hover:bg-surface-high rounded transition-colors"
+            aria-expanded={mobileSidebarOpen}
+            aria-label={mobileSidebarOpen ? "Close navigation" : "Open navigation"}
+          >
+            {mobileSidebarOpen ? (
+              <X className="w-6 h-6" />
+            ) : (
+              <Menu className="w-6 h-6" />
+            )}
+          </button>
+          <span className="text-base sm:text-xl font-black tracking-widest text-primary-glow font-headline uppercase truncate">
             Visual Thread Detection
           </span>
           <nav className="hidden md:flex gap-6">
@@ -76,15 +121,34 @@ export const Layout = ({
         </div>
       </header>
 
-      <div className="flex flex-1 pt-16 h-screen">
-        {/* SideNavBar */}
-        <aside className="w-64 bg-surface-low border-r border-white/5 flex flex-col transition-all duration-300">
-          <div className="p-6 border-b border-white/5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-surface-high flex items-center justify-center border border-primary-glow/20">
+      {/* Mobile: dim background when drawer open */}
+      <div
+        role="presentation"
+        className={`fixed inset-0 z-55 bg-black/70 backdrop-blur-[2px] transition-opacity md:hidden ${
+          mobileSidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+        onClick={() => setMobileSidebarOpen(false)}
+      />
+
+      <div className="flex flex-1 pt-16 h-screen min-h-0">
+        {/* SideNavBar — drawer on mobile, static on md+ */}
+        <aside
+          className={`
+            fixed md:static inset-y-0 left-0 z-56 md:z-auto
+            top-16 md:top-auto
+            w-64 max-w-[85vw] md:max-w-none
+            bg-surface-low border-r border-white/5 flex flex-col
+            transition-transform duration-300 ease-out
+            md:translate-x-0
+            ${mobileSidebarOpen ? "translate-x-0 shadow-2xl shadow-black/50" : "-translate-x-full"}
+          `}
+        >
+          <div className="p-6 border-b border-white/5 flex items-start justify-between gap-2 md:block">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 shrink-0 bg-surface-high flex items-center justify-center border border-primary-glow/20">
                 <Network className="w-5 h-5 text-primary-glow" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="font-headline text-[10px] tracking-[0.1em] uppercase text-primary-glow font-bold">
                   NODE_ALPHA_01
                 </p>
@@ -93,6 +157,14 @@ export const Layout = ({
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(false)}
+              className="md:hidden shrink-0 p-1.5 text-text-dim hover:text-primary-glow rounded"
+              aria-label="Close sidebar"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           <nav className="flex-1 py-4 overflow-y-auto">
@@ -104,7 +176,10 @@ export const Layout = ({
             {navItems.map((item) => (
               <button
                 key={item.id}
-                onClick={() => onScreenChange(item.id as Screen)}
+                onClick={() => {
+                  onScreenChange(item.id as Screen);
+                  setMobileSidebarOpen(false);
+                }}
                 className={`
                   w-full flex items-center gap-4 px-6 py-3 transition-all duration-300
                   ${
