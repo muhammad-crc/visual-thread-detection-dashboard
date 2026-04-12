@@ -272,7 +272,7 @@ export const LogsScreen = () => {
             <div className="flex gap-4 text-[9px] font-mono text-text-dim/40 uppercase">
               <span>UTF-8</span>
               <span>LF</span>
-              <span>SENTINEL_OS v2.04</span>
+              <span>Visual Thread Detection_OS v2.04</span>
             </div>
           </div>
         </div>

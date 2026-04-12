@@ -82,7 +82,7 @@ export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
             <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-primary-glow"></div>
           </div>
           <h1 className="font-headline text-3xl font-black text-white tracking-tighter uppercase text-center mb-2">
-            AEGIS SENTINEL
+            Visual Thread Detection
           </h1>
           <p className="font-mono text-[10px] text-text-dim tracking-[0.25em] uppercase border-y border-white/10 py-1">
             Biometric Verification Required
