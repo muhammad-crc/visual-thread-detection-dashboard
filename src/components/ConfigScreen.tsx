@@ -1,54 +1,112 @@
-import { Settings, Shield, Network, Cpu, Bell, Eye, Lock, Save, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Shield, Network, Cpu, Bell, Eye, Lock, Save, RefreshCw, Check } from 'lucide-react';
 import { TacticalCard, TacticalToggle, TacticalInput, TacticalButton } from './TacticalComponents';
 
+const API_URL: string = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+const STORAGE_KEY = 'vtd_dashboard_settings';
+
+interface DashboardSettings {
+  nodeId: string;
+  backendUrl: string;
+  detectionSensitivity: number; // 0-100
+  fpFilter: number; // 0-100
+  threatIsolation: boolean;
+  encryptedUplink: boolean;
+  pushAlerts: boolean;
+  emailSummaries: boolean;
+  audioCues: boolean;
+}
+
+const DEFAULTS: DashboardSettings = {
+  nodeId: 'NODE_ALPHA_01',
+  backendUrl: API_URL,
+  detectionSensitivity: 85,
+  fpFilter: 60,
+  threatIsolation: true,
+  encryptedUplink: true,
+  pushAlerts: true,
+  emailSummaries: false,
+  audioCues: true
+};
+
+function loadSettings(): DashboardSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+  } catch {
+    /* ignore */
+  }
+  return DEFAULTS;
+}
+
 export const ConfigScreen = () => {
+  const [settings, setSettings] = useState<DashboardSettings>(loadSettings);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 2000);
+    return () => clearTimeout(t);
+  }, [saved]);
+
+  const update = <K extends keyof DashboardSettings>(key: K, value: DashboardSettings[K]) =>
+    setSettings((prev) => ({ ...prev, [key]: value }));
+
+  const handleSave = () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    setSaved(true);
+  };
+
+  const handleReset = () => {
+    setSettings(DEFAULTS);
+    localStorage.removeItem(STORAGE_KEY);
+  };
+
+  const fpLabel = settings.fpFilter > 66 ? 'Aggressive' : settings.fpFilter > 33 ? 'Balanced' : 'Lenient';
+
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-headline font-black tracking-widest text-white uppercase">System_Configuration</h1>
         <div className="flex gap-3">
-          <TacticalButton variant="ghost" className="text-[10px] py-2">
+          <TacticalButton variant="ghost" className="text-[10px] py-2" onClick={handleReset}>
             <RefreshCw className="w-3 h-3 mr-2" />
             Reset
           </TacticalButton>
-          <TacticalButton variant="primary" className="text-[10px] py-2">
-            <Save className="w-3 h-3 mr-2" />
-            Save Changes
+          <TacticalButton variant="primary" className="text-[10px] py-2" onClick={handleSave}>
+            {saved ? <Check className="w-3 h-3 mr-2" /> : <Save className="w-3 h-3 mr-2" />}
+            {saved ? 'Saved' : 'Save Changes'}
           </TacticalButton>
         </div>
       </div>
 
+      <p className="text-[11px] font-mono text-text-dim/60 leading-relaxed bg-surface-low border-l-2 border-secondary-glow/30 p-4">
+        These are <span className="text-secondary-glow">dashboard-side preferences</span> (saved in your browser). Detection
+        thresholds on the camera device are set when launching the pipeline, e.g.
+        <span className="text-white"> --fight-conf 0.55 --weapon-conf 0.70</span>. The values here are a reference for the operator.
+      </p>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <TacticalCard title="SECURITY_PROTOCOLS" icon={Shield}>
           <div className="space-y-6">
-            <TacticalToggle label="AI Threat Isolation" description="Automatically isolate nodes on critical threat detection." defaultChecked />
-            <TacticalToggle label="Biometric Enforcement" description="Require fingerprint verification for all administrative actions." defaultChecked />
-            <TacticalToggle label="Encrypted Uplink" description="Force 256-bit AES encryption on all outgoing data streams." defaultChecked />
+            <TacticalToggle label="AI Threat Isolation" description="Highlight critical-threat nodes automatically." active={settings.threatIsolation} onToggle={() => update('threatIsolation', !settings.threatIsolation)} />
+            <TacticalToggle label="Encrypted Uplink" description="Force 256-bit AES encryption on outgoing streams." active={settings.encryptedUplink} onToggle={() => update('encryptedUplink', !settings.encryptedUplink)} />
           </div>
         </TacticalCard>
 
         <TacticalCard title="NETWORK_TOPOLOGY" icon={Network}>
           <div className="space-y-4">
-            <TacticalInput label="Primary Node ID" defaultValue="NODE_ALPHA_01" icon={Cpu} />
-            <TacticalInput label="Gateway Proxy" defaultValue="192.168.1.254" icon={Network} />
-            <div className="pt-4">
-              <div className="text-[10px] font-headline font-bold text-text-dim uppercase mb-2">Active_Subnets</div>
-              <div className="flex flex-wrap gap-2">
-                {['10.0.1.x', '10.0.2.x', '10.0.5.x', '172.16.0.x'].map(subnet => (
-                  <span key={subnet} className="px-2 py-1 bg-surface-high border border-white/10 text-[9px] font-mono text-secondary-glow">
-                    {subnet}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <TacticalInput label="Primary Node ID" value={settings.nodeId} onChange={(e: any) => update('nodeId', e.target.value)} icon={Cpu} />
+            <TacticalInput label="Backend URL" value={settings.backendUrl} onChange={(e: any) => update('backendUrl', e.target.value)} icon={Network} />
+            <p className="text-[9px] font-mono text-text-dim/40 pt-1">Backend in use: {API_URL} (set via VITE_API_URL)</p>
           </div>
         </TacticalCard>
 
         <TacticalCard title="NOTIFICATION_ENGINE" icon={Bell}>
           <div className="space-y-6">
-            <TacticalToggle label="Push Alerts" description="Send real-time notifications to mobile operator units." defaultChecked />
-            <TacticalToggle label="Email Summaries" description="Generate daily intelligence reports and send to command." />
-            <TacticalToggle label="Audio Cues" description="Enable localized terminal alerts for critical events." defaultChecked />
+            <TacticalToggle label="Push Alerts" description="Show live toast notifications on new detections." active={settings.pushAlerts} onToggle={() => update('pushAlerts', !settings.pushAlerts)} />
+            <TacticalToggle label="Email Summaries" description="Generate daily intelligence reports." active={settings.emailSummaries} onToggle={() => update('emailSummaries', !settings.emailSummaries)} />
+            <TacticalToggle label="Audio Cues" description="Enable terminal alerts for critical events." active={settings.audioCues} onToggle={() => update('audioCues', !settings.audioCues)} />
           </div>
         </TacticalCard>
 
@@ -57,22 +115,30 @@ export const ConfigScreen = () => {
             <div>
               <div className="flex justify-between text-[10px] font-mono mb-2">
                 <span className="text-text-dim">Detection Sensitivity</span>
-                <span className="text-primary-glow">85%</span>
+                <span className="text-primary-glow">{settings.detectionSensitivity}%</span>
               </div>
-              <input type="range" className="w-full accent-primary-glow bg-surface-highest h-1 appearance-none cursor-pointer" />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={settings.detectionSensitivity}
+                onChange={(e) => update('detectionSensitivity', Number(e.target.value))}
+                className="w-full accent-primary-glow bg-surface-highest h-1 appearance-none cursor-pointer"
+              />
             </div>
             <div>
               <div className="flex justify-between text-[10px] font-mono mb-2">
                 <span className="text-text-dim">False Positive Filter</span>
-                <span className="text-secondary-glow">Aggressive</span>
+                <span className="text-secondary-glow">{fpLabel}</span>
               </div>
-              <input type="range" className="w-full accent-secondary-glow bg-surface-highest h-1 appearance-none cursor-pointer" />
-            </div>
-            <div className="pt-4">
-              <TacticalButton variant="ghost" className="w-full text-[9px] py-2">
-                <RefreshCw className="w-3 h-3 mr-2" />
-                Recalibrate AI Models
-              </TacticalButton>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={settings.fpFilter}
+                onChange={(e) => update('fpFilter', Number(e.target.value))}
+                className="w-full accent-secondary-glow bg-surface-highest h-1 appearance-none cursor-pointer"
+              />
             </div>
           </div>
         </TacticalCard>
@@ -83,10 +149,10 @@ export const ConfigScreen = () => {
         <div>
           <h3 className="text-sm font-headline font-black text-accent-error uppercase mb-1">Danger Zone</h3>
           <p className="text-xs text-text-dim mb-4">
-            Modifying these settings can lead to system instability or security vulnerabilities. Ensure you have the necessary authorization before proceeding.
+            Clears all saved dashboard preferences from this browser and restores defaults.
           </p>
-          <TacticalButton variant="error" className="text-[10px] py-2 px-6">
-            Factory Reset Terminal
+          <TacticalButton variant="error" className="text-[10px] py-2 px-6" onClick={handleReset}>
+            Clear Saved Settings
           </TacticalButton>
         </div>
       </div>

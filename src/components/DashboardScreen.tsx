@@ -1,39 +1,70 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Activity, TrendingUp } from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer,
-  AreaChart,
-  Area
-} from 'recharts';
+import { Activity, TrendingUp, Eye } from 'lucide-react';
+import { ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { TacticalCard } from './TacticalComponents';
-
-const analyticsData = [
-  { time: 'T-60', value: 40 },
-  { time: 'T-50', value: 60 },
-  { time: 'T-40', value: 80 },
-  { time: 'T-30', value: 50 },
-  { time: 'T-20', value: 70 },
-  { time: 'T-10', value: 90 },
-  { time: 'LIVE', value: 100 },
-];
+import { ImageLightbox } from './ImageLightbox';
+import { useAlerts } from '../useAlerts';
 
 export const DashboardScreen = () => {
+  const { alerts, connected } = useAlerts();
+  const [lightbox, setLightbox] = useState<{ url: string; title: string; subtitle: string } | null>(null);
+
+  // All alerts that have a snapshot, newest first (the snapshot grid below).
+  const snapshots = alerts.filter((a) => a.imageUrl);
+
+  // ---- Derived real metrics ----
+  const cameras = new Set(alerts.map((a) => a.cameraId));
+  const criticalCount = alerts.filter((a) => a.severity === 'critical').length;
+
+  const oneHourAgo = Date.now() - 60 * 60 * 1000;
+  const recentCount = alerts.filter((a) => new Date(a.timestamp).getTime() >= oneHourAgo).length;
+  // Threat index = share of recent alerts that are critical (0.00 - 1.00).
+  const recentCritical = alerts.filter(
+    (a) => a.severity === 'critical' && new Date(a.timestamp).getTime() >= oneHourAgo
+  ).length;
+  const threatIndex = recentCount ? recentCritical / recentCount : 0;
+
+  const countByType = (type: string) => alerts.filter((a) => a.type.toLowerCase() === type).length;
+  const clusters = [
+    { label: 'WEAPON', count: countByType('weapon'), color: 'bg-accent-error' },
+    { label: 'FIGHTING', count: countByType('fighting'), color: 'bg-secondary-glow' },
+    { label: 'SHOPLIFTING', count: countByType('shoplifting'), color: 'bg-primary-glow' }
+  ];
+  const maxCluster = Math.max(1, ...clusters.map((c) => c.count));
+
+  // AI confidence chart from the last 7 alerts (oldest -> newest).
+  const confSeries = alerts
+    .slice(0, 7)
+    .reverse()
+    .map((a, i) => ({ time: i, value: Math.round(a.confidence * 100) }));
+  const chartData = confSeries.length ? confSeries : [{ time: 0, value: 0 }];
+  const avgConf = alerts.length
+    ? (alerts.reduce((s, a) => s + a.confidence, 0) / alerts.length) * 100
+    : 0;
+
+  const kpis = [
+    { label: 'ACTIVE_CAMERAS', value: String(cameras.size || 0), trend: connected ? 'LIVE' : 'OFFLINE', color: 'text-primary-glow', border: 'border-primary-glow' },
+    { label: 'THREAT_INDEX', value: threatIndex.toFixed(2), trend: threatIndex > 0.5 ? 'ELEVATED' : 'STABLE', color: 'text-secondary-glow', border: 'border-secondary-glow' },
+    { label: 'CRITICAL_BREACHES', value: String(criticalCount).padStart(2, '0'), trend: criticalCount ? 'ACTION REQ' : 'NOMINAL', color: 'text-accent-error', border: 'border-accent-error' },
+    { label: 'TOTAL_ALERTS', value: String(alerts.length), trend: `${recentCount} /1H`, color: 'text-white', border: 'border-white/20' }
+  ];
+
+  const borderForSeverity = (sev: string) =>
+    sev === 'critical' ? 'border-accent-error' : sev === 'warning' ? 'border-secondary-glow' : 'border-primary-glow';
+
   return (
     <div className="space-y-6">
-      {/* KPI Bar */}
+      <ImageLightbox
+        url={lightbox?.url ?? null}
+        title={lightbox?.title}
+        subtitle={lightbox?.subtitle}
+        onClose={() => setLightbox(null)}
+      />
+
+      {/* KPI Bar (real data) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: 'ACTIVE_NODES', value: '1,402', trend: '+12.4%', color: 'text-primary-glow', border: 'border-primary-glow' },
-          { label: 'THREAT_INDEX', value: '0.04', trend: 'STABLE', color: 'text-secondary-glow', border: 'border-secondary-glow' },
-          { label: 'CRITICAL_BREACHES', value: '00', trend: 'NOMINAL', color: 'text-accent-error', border: 'border-accent-error' },
-          { label: 'UPTIME_CORE', value: '99.98%', trend: 'MS_34', color: 'text-white', border: 'border-white/20' },
-        ].map((kpi, i) => (
+        {kpis.map((kpi, i) => (
           <TacticalCard key={i} className={`border-l-2 ${kpi.border}`}>
             <span className="text-[10px] font-headline font-bold tracking-[0.2em] text-text-dim/70 uppercase">{kpi.label}</span>
             <div className="flex items-baseline gap-2 mt-2">
@@ -46,70 +77,77 @@ export const DashboardScreen = () => {
 
       {/* Main Grid */}
       <div className="grid grid-cols-12 gap-6 h-[calc(100vh-280px)]">
-        {/* Left: Live Threat Feed */}
+        {/* Left: Live Threat Feed (real alerts) */}
         <section className="col-span-12 lg:col-span-3 bg-surface-low flex flex-col overflow-hidden border-l-2 border-primary-glow/20">
           <div className="p-4 bg-surface-high flex justify-between items-center">
             <h2 className="text-[10px] font-headline font-black tracking-widest text-primary-glow uppercase">Live_Threat_Stream</h2>
-            <span className="text-[9px] font-mono text-primary-glow animate-pulse flex items-center gap-1">
-              REC <span className="w-1.5 h-1.5 bg-primary-glow rounded-full"></span>
+            <span className={`text-[9px] font-mono flex items-center gap-1 ${connected ? 'text-primary-glow animate-pulse' : 'text-text-dim'}`}>
+              {connected ? 'REC' : 'OFF'} <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-primary-glow' : 'bg-text-dim'}`}></span>
             </span>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
-            {[
-              { id: 'UID_8829_SEC', time: '14:22:01', msg: 'Authorized entry detected at Perimeter A-4. Facial signature verified.', color: 'border-primary-glow' },
-              { id: 'ANOMALY_DET_09', time: '14:21:44', msg: 'Unidentified thermal signature in Loading Bay 2. Scanning for ID...', color: 'border-accent-error' },
-              { id: 'SYS_REBOOT_7', time: '14:21:12', msg: 'Camera node 102 successfully recalibrated. AI model updated.', color: 'border-white/10', opacity: 'opacity-60' },
-              { id: 'DATA_UPLINK', time: '14:19:55', msg: 'Satellite bridge established. 1.2GB/s throughput nominal.', color: 'border-secondary-glow' },
-              { id: 'LOG_CHECK', time: '14:18:30', msg: 'Automated sweep of sector 7 complete. No threats identified.', color: 'border-white/10' },
-            ].map((item, i) => (
-              <div key={i} className={`p-3 bg-surface-lowest border-l-2 ${item.color} ${item.opacity || ''} flex flex-col gap-1`}>
+            {alerts.length === 0 && (
+              <div className="text-center py-8 text-[10px] font-mono text-text-dim/50 uppercase">No threats detected</div>
+            )}
+            {alerts.slice(0, 30).map((alert) => (
+              <div key={alert.id} className={`p-3 bg-surface-lowest border-l-2 ${borderForSeverity(alert.severity)} flex flex-col gap-1`}>
                 <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-mono font-bold text-white/80">{item.id}</span>
-                  <span className="text-[9px] font-mono text-text-dim/40">{item.time}</span>
+                  <span className="text-[10px] font-mono font-bold text-white/80 uppercase">{alert.type} · {alert.cameraId}</span>
+                  <span className="text-[9px] font-mono text-text-dim/40">{new Date(alert.timestamp).toLocaleTimeString()}</span>
                 </div>
-                <div className="text-[11px] text-text-dim leading-relaxed">{item.msg}</div>
+                <div className="text-[11px] text-text-dim leading-relaxed">{alert.description}</div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Center: 2x2 Camera Grid */}
-        <section className="col-span-12 lg:col-span-6 grid grid-cols-2 grid-rows-2 gap-4">
-          {[
-            { id: 'CAM_01_SERVER_RM', src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAsSA8xH8lcxPqdRK_ET-tjwToufP17o6QcxPfrPwCOgMpUGX_U0QxW4LXRCoekEBm6aQA5kX2cFGRatHewRX3uvfVydFPP5qPuVX65yeEe3gxsLvvuHJBNLJUCaiFRW26l8Sjl3H2G1IqP6XKN6XzjmokTzJF6mh2Qu8QUimtRnu5Yh38-5TP5Rg4WhSNofsP9D5UQ5W51LGUZ2bWt5S1kNpbLtfWbtuM2sXgpGYNuKfUyiQsMTMDuD361jrn3O-_OATNqFt2LZzPH', color: 'text-primary-glow', border: 'border-primary-glow/30' },
-            { id: 'CAM_02_EXT_NORTH', src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBuKH6whNKFMmXka6KbkRWmJHWoZNpFnGyzcLsfKjSCMm9rISdM1Yt_nBGY3SQmxn8NVrGxpoQkZ8ZW0PntJgqj4uRLk87Mo8V0Vwgcggu3q8S2yf5KLOUIIo7V69Ud79gCmka0sqi1Qb4P2Gq2dUV5H9mkNIjnmhEX7pan1LqOSWITiQ9viAWmvrJC0xWTqoqH7taWQHl9wNumAE-CkbVPamllMQ1kkH0HXIQEAr-CsJJQlDmFSQwhtv2IXlF3uwdmHrihYUxnzsmV', color: 'text-secondary-glow', border: 'border-secondary-glow/30' },
-            { id: 'CAM_03_LOGISTICS', src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBvqV3pv2nX7viFeGv5Dy1jq7p74egqQ975UUxEbFJU-_tluxlMg5MCNE5JW4lJ9Y_-y6DK8dXxMtjKuKKUcfHSWBKfIZ3FwUQTMWJFJXO-8oNF-YptEkeHqqmbJylT4s7ChPkdFWY4kEFfbcEpL1mra_9DPQu2SJPgloucelXwxc8kluqxjjY8YXq3SRw6_FK0Pj18-v3qs2rVGStYIqdeakMHibpcQ_OG8v8Ab5MGMj5oIdi3Ei-wriH7zwW-Syht0FFG3fndNK71', color: 'text-accent-error', border: 'border-accent-error/30', alert: 'DETECT_MVT' },
-            { id: 'CAM_04_EX_SUITE', src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBXVTfrYcvjiJeJlPPUnak1gokwY-vqBgGyl4ald6sEUBM2QvbeZWjdwTAyWZZQ6kowBomF8TiFwzSSftjdnI0W5r6vgbYNhhwUqTRIED84P2yFM1TPHjnoKvPwIU6MPmdm8sglHZk2i6_vTuJBi4jU1_uAFMCTVsdG9jBuhrldc-mF5y-9I4LF6EURHLefobkeLP9AqVwm7gKhB4AMsEwZUaP8pWDLB8p-ZeuyGgVgzrSUd-wJhWRKzUZvaDre_Ra5drQZYIMwfsbJ', color: 'text-primary-glow', border: 'border-primary-glow/30' },
-          ].map((cam, i) => (
-            <div key={i} className="relative group bg-surface-lowest overflow-hidden border border-white/5">
-              <img 
-                src={cam.src} 
-                alt={cam.id} 
-                className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div className="absolute inset-0 scanline opacity-20 pointer-events-none"></div>
-              <div className="absolute top-3 left-3 flex gap-2">
-                <span className={`bg-background/80 px-2 py-0.5 text-[9px] font-mono tracking-widest border ${cam.border} ${cam.color}`}>
-                  {cam.id}
-                </span>
-                {cam.alert && (
-                  <span className="bg-accent-error/20 px-1 text-[8px] font-bold text-accent-error animate-pulse flex items-center">
-                    {cam.alert}
-                  </span>
-                )}
-              </div>
-              <div className="absolute bottom-3 right-3 text-[10px] font-mono text-white/60 bg-background/60 px-2">14:22:15:09</div>
-              <div className={`absolute inset-0 border-2 border-transparent group-hover:${cam.border} transition-all pointer-events-none`}></div>
+        {/* Center: snapshots of recent alerts (real images, click to enlarge) */}
+        <section className="col-span-12 lg:col-span-6 bg-surface-low flex flex-col overflow-hidden border border-white/5">
+          <div className="p-4 bg-surface-high flex justify-between items-center">
+            <h2 className="text-[10px] font-headline font-black tracking-widest text-primary-glow uppercase">Recent_Snapshots</h2>
+            <span className="text-[9px] font-mono text-text-dim/50">{snapshots.length} CAPTURED</span>
+          </div>
+          {snapshots.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-text-dim/30">
+              <Activity className="w-6 h-6" />
+              <span className="text-[9px] font-mono uppercase tracking-widest">No snapshots yet</span>
             </div>
-          ))}
+          ) : (
+            <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {snapshots.map((alert) => {
+                  const subtitle = `${alert.type.toUpperCase()} · ${alert.cameraId} · ${alert.location} · ${(alert.confidence * 100).toFixed(1)}%`;
+                  return (
+                    <button
+                      key={alert.id}
+                      onClick={() => setLightbox({ url: alert.imageUrl!, title: alert.type, subtitle })}
+                      className="relative group aspect-video bg-surface-lowest overflow-hidden border border-white/5 hover:border-primary-glow/50 transition-colors"
+                      title="Click to enlarge"
+                    >
+                      <img src={alert.imageUrl!} alt={alert.type} className="w-full h-full object-cover opacity-70 group-hover:opacity-100 transition-opacity duration-500" />
+                      <div className="absolute inset-0 scanline opacity-20 pointer-events-none"></div>
+                      <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Eye className="w-5 h-5 text-primary-glow" />
+                      </div>
+                      <div className="absolute top-2 left-2 flex gap-1">
+                        <span className="bg-background/80 px-1.5 py-0.5 text-[8px] font-mono tracking-widest border border-accent-error/30 text-accent-error">{alert.cameraId}</span>
+                        <span className="bg-accent-error/20 px-1 text-[8px] font-bold text-accent-error flex items-center">{alert.type.toUpperCase()}</span>
+                      </div>
+                      <div className="absolute bottom-2 right-2 text-[9px] font-mono text-white/60 bg-background/60 px-1.5">{new Date(alert.timestamp).toLocaleTimeString()}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Right: AI Analytics Overview */}
+        {/* Right: AI Analytics Overview (real data) */}
         <section className="col-span-12 lg:col-span-3 space-y-6">
           <TacticalCard title="AI_CONFIDENCE_RT" icon={TrendingUp}>
             <div className="h-32 mb-4">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={analyticsData}>
+                <AreaChart data={chartData}>
                   <defs>
                     <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#00f1fe" stopOpacity={0.3}/>
@@ -121,28 +159,24 @@ export const DashboardScreen = () => {
               </ResponsiveContainer>
             </div>
             <div className="flex justify-between text-[9px] font-mono text-text-dim/50">
-              <span>T-60M</span>
-              <span>NOMINAL_98.2%</span>
+              <span>RECENT</span>
+              <span>AVG_{avgConf.toFixed(1)}%</span>
               <span>LIVE</span>
             </div>
           </TacticalCard>
 
-          <TacticalCard title="OBJECT_CLUSTERS" icon={Activity}>
+          <TacticalCard title="DETECTION_CLUSTERS" icon={Activity}>
             <div className="space-y-4">
-              {[
-                { label: 'PERSON_DET', count: 42, color: 'bg-primary-glow', width: '65%' },
-                { label: 'VEHICLE_LOG', count: 12, color: 'bg-secondary-glow', width: '20%' },
-                { label: 'UNK_THREAT', count: 0, color: 'bg-accent-error', width: '0%' },
-              ].map((stat, i) => (
+              {clusters.map((stat, i) => (
                 <div key={i}>
                   <div className="flex justify-between text-[10px] font-mono mb-1">
                     <span className="text-text-dim">{stat.label}</span>
-                    <span className="text-white">{stat.count} active</span>
+                    <span className="text-white">{stat.count}</span>
                   </div>
                   <div className="w-full h-1 bg-surface-highest">
-                    <motion.div 
+                    <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: stat.width }}
+                      animate={{ width: `${(stat.count / maxCluster) * 100}%` }}
                       className={`h-full ${stat.color} shadow-[0_0_8px_rgba(0,255,170,0.5)]`}
                     />
                   </div>
@@ -154,10 +188,10 @@ export const DashboardScreen = () => {
           <TacticalCard title="SYSTEM_DIAGNOSTICS">
             <div className="grid grid-cols-2 gap-2">
               {[
-                { label: 'LATENCY', value: '14ms', color: 'text-primary-glow' },
-                { label: 'ENCRYPTION', value: 'AES_256', color: 'text-primary-glow' },
-                { label: 'SENS_GAIN', value: 'AUTO', color: 'text-secondary-glow' },
-                { label: 'BUFF_LVL', value: '4%', color: 'text-white' },
+                { label: 'BACKEND', value: connected ? 'ONLINE' : 'OFFLINE', color: connected ? 'text-primary-glow' : 'text-accent-error' },
+                { label: 'STREAM', value: connected ? 'LIVE' : 'DOWN', color: connected ? 'text-primary-glow' : 'text-accent-error' },
+                { label: 'CAMERAS', value: String(cameras.size || 0), color: 'text-secondary-glow' },
+                { label: 'ALERTS', value: String(alerts.length), color: 'text-white' }
               ].map((diag, i) => (
                 <div key={i} className="bg-surface-lowest p-2 border border-white/5">
                   <div className="text-[8px] text-text-dim/60 font-mono">{diag.label}</div>
@@ -166,8 +200,10 @@ export const DashboardScreen = () => {
               ))}
             </div>
             <div className="mt-4 pt-4 border-t border-white/5 flex items-center gap-2">
-              <div className="w-1.5 h-1.5 bg-primary-glow rounded-full animate-pulse"></div>
-              <span className="text-[9px] font-mono text-primary-glow tracking-widest">NETWORK_BACKBONE_STABLE</span>
+              <div className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-primary-glow animate-pulse' : 'bg-accent-error'}`}></div>
+              <span className={`text-[9px] font-mono tracking-widest ${connected ? 'text-primary-glow' : 'text-accent-error'}`}>
+                {connected ? 'NETWORK_BACKBONE_STABLE' : 'BACKEND_UNREACHABLE'}
+              </span>
             </div>
           </TacticalCard>
         </section>

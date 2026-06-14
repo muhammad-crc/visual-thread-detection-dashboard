@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Terminal,
   Search,
@@ -12,123 +12,99 @@ import {
   TacticalInput,
   TacticalButton,
 } from "./TacticalComponents";
+import { useAlerts } from "../useAlerts";
+import { Alert } from "../types";
+
+type Level = "INFO" | "WARN" | "ERROR" | "DEBUG";
+
+// The browser's local IANA timezone (e.g. "Asia/Karachi"), shown in the footer.
+const LOCAL_TZ = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+  } catch {
+    return "local";
+  }
+})();
+
+/**
+ * Parse a backend timestamp into a Date. The backend stores UTC; if a stored
+ * value happens to lack a timezone marker, assume UTC (append 'Z') so the
+ * browser does not misread it as local time and shift it.
+ */
+function parseTs(ts: string): Date {
+  const hasTz = /([zZ])$|[+-]\d{2}:?\d{2}$/.test(ts);
+  return new Date(hasTz ? ts : ts + "Z");
+}
+
+/** HH:MM:SS in the viewer's local timezone. */
+function formatLogTime(ts: string): string {
+  return parseTs(ts).toLocaleTimeString([], { hour12: false });
+}
+
+/** Full local date + time (used as a hover tooltip on each line). */
+function formatLogDateTime(ts: string): string {
+  return parseTs(ts).toLocaleString();
+}
 
 interface LogEntry {
   id: string;
   timestamp: string;
   subsystem: string;
-  level: "INFO" | "WARN" | "ERROR" | "DEBUG";
+  level: Level;
   message: string;
 }
 
-const INITIAL_LOGS: LogEntry[] = [
-  {
-    id: "L-001",
-    timestamp: "2026-04-11T14:22:01Z",
-    subsystem: "AUTH",
-    level: "INFO",
-    message: "User session validated: OPERATOR_ADMIN_29",
-  },
-  {
-    id: "L-002",
-    timestamp: "2026-04-11T14:21:55Z",
-    subsystem: "NET",
-    level: "DEBUG",
-    message: "Handshake successful with satellite node SAT-04",
-  },
-  {
-    id: "L-003",
-    timestamp: "2026-04-11T14:21:44Z",
-    subsystem: "AI_CORE",
-    level: "WARN",
-    message: "Anomalous thermal pattern detected in sector 4. Confidence: 0.84",
-  },
-  {
-    id: "L-004",
-    timestamp: "2026-04-11T14:20:30Z",
-    subsystem: "STORAGE",
-    level: "INFO",
-    message: "Archive rotation complete. 4.2GB transferred to cold storage.",
-  },
-  {
-    id: "L-005",
-    timestamp: "2026-04-11T14:19:12Z",
-    subsystem: "CAM_DRV",
-    level: "ERROR",
-    message: "Node CAM_05 heartbeat lost. Attempting auto-recovery...",
-  },
-  {
-    id: "L-006",
-    timestamp: "2026-04-11T14:18:45Z",
-    subsystem: "SYS",
-    level: "INFO",
-    message: "Kernel patch 2.04.1 applied successfully.",
-  },
-  {
-    id: "L-007",
-    timestamp: "2026-04-11T14:17:22Z",
-    subsystem: "AUTH",
-    level: "DEBUG",
-    message: "Biometric cache refreshed.",
-  },
-  {
-    id: "L-008",
-    timestamp: "2026-04-11T14:16:05Z",
-    subsystem: "AI_CORE",
-    level: "INFO",
-    message: "Model weights updated for object classification.",
-  },
-];
-
-let logCounter = INITIAL_LOGS.length + 1;
+// Each detection alert is rendered as a log line.
+function alertToLog(alert: Alert): LogEntry {
+  const level: Level =
+    alert.severity === "critical" ? "ERROR" : alert.severity === "warning" ? "WARN" : "INFO";
+  return {
+    id: alert.id,
+    timestamp: alert.timestamp,
+    subsystem: alert.cameraId || "CAM",
+    level,
+    message: `${alert.type.toUpperCase()} @ ${alert.location} — conf ${(alert.confidence * 100).toFixed(1)}% — ${alert.description}`,
+  };
+}
 
 export const LogsScreen = () => {
-  const [logs, setLogs] = useState<LogEntry[]>(INITIAL_LOGS);
+  const { alerts, connected } = useAlerts();
   const [searchQuery, setSearchQuery] = useState("");
-  const [newestLogId, setNewestLogId] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [levelFilter, setLevelFilter] = useState<Level | null>(null);
+  const [subsystemFilter, setSubsystemFilter] = useState<string | null>(null);
 
-  // Simulate incoming logs
-  useEffect(() => {
-    const subsystems = ["AUTH", "NET", "AI_CORE", "SYS", "CAM_DRV", "STORAGE"];
-    const levels: ("INFO" | "WARN" | "ERROR" | "DEBUG")[] = [
-      "INFO",
-      "DEBUG",
-      "INFO",
-      "INFO",
-      "WARN",
-    ];
-    const messages = [
-      "Heartbeat signal received from node ALPHA_01",
-      "Packet inspection complete. No malicious payloads found.",
-      "Thermal sensor recalibrated.",
-      "Database query optimized: SELECT * FROM threat_vectors",
-      "Uplink latency stabilized at 14ms",
-    ];
+  const logs = useMemo(() => alerts.map(alertToLog), [alerts]);
 
-    const interval = setInterval(() => {
-      const id = `L-${String(logCounter++).padStart(4, "0")}`;
-      const newLog: LogEntry = {
-        id,
-        timestamp: new Date().toISOString(),
-        subsystem: subsystems[Math.floor(Math.random() * subsystems.length)],
-        level: levels[Math.floor(Math.random() * levels.length)],
-        message: messages[Math.floor(Math.random() * messages.length)],
-      };
-
-      setNewestLogId(id);
-      setLogs((prev) => [newLog, ...prev].slice(0, 100));
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const filteredLogs = logs.filter(
-    (log) =>
-      log.message.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.subsystem.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.level.toLowerCase().includes(searchQuery.toLowerCase()),
+  // Distinct cameras present in the data, for the sidebar filter.
+  const subsystems = useMemo(
+    () => Array.from(new Set(logs.map((l) => l.subsystem))).sort(),
+    [logs]
   );
+
+  const filteredLogs = logs.filter((log) => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      log.message.toLowerCase().includes(q) ||
+      log.subsystem.toLowerCase().includes(q) ||
+      log.level.toLowerCase().includes(q);
+    const matchesLevel = !levelFilter || log.level === levelFilter;
+    const matchesSub = !subsystemFilter || log.subsystem === subsystemFilter;
+    return matchesSearch && matchesLevel && matchesSub;
+  });
+
+  // `alerts` is newest-first; show logs chronologically (newest at the bottom)
+  // like a real `tail -f`, then auto-scroll to the latest line as they stream in.
+  const displayLogs = useMemo(() => [...filteredLogs].reverse(), [filteredLogs]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // Only auto-stick to the bottom if the operator is already near it,
+    // so manual scroll-up to read history isn't yanked away.
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [displayLogs.length]);
 
   const getLevelColor = (level: string) => {
     switch (level) {
@@ -143,6 +119,19 @@ export const LogsScreen = () => {
     }
   };
 
+  const exportLogs = () => {
+    const text = displayLogs
+      .map((l) => `[${formatLogDateTime(l.timestamp)}] ${l.level} [${l.subsystem}] ${l.message}`)
+      .join("\n");
+    const blob = new Blob([text], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vtd_logs.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="h-full flex flex-col gap-6">
       <div className="flex justify-between items-center">
@@ -151,23 +140,24 @@ export const LogsScreen = () => {
             System_Logs
           </h1>
           <div className="flex items-center gap-2 px-3 py-1 bg-surface-high border border-white/10">
-            <div className="w-1.5 h-1.5 bg-primary-glow rounded-full animate-pulse"></div>
-            <span className="font-mono text-[10px] text-primary-glow uppercase tracking-widest">
-              Live_Stream
+            <div className={`w-1.5 h-1.5 rounded-full ${connected ? "bg-primary-glow animate-pulse" : "bg-accent-error"}`}></div>
+            <span className={`font-mono text-[10px] uppercase tracking-widest ${connected ? "text-primary-glow" : "text-accent-error"}`}>
+              {connected ? "Live_Stream" : "Offline"}
             </span>
           </div>
         </div>
         <div className="flex gap-3">
-          <TacticalButton variant="ghost" className="text-[10px] py-2">
+          <TacticalButton variant="ghost" className="text-[10px] py-2" onClick={exportLogs}>
             <Download className="w-3 h-3 mr-2" />
             Download
           </TacticalButton>
           <TacticalButton
             variant="ghost"
             className="text-[10px] py-2 text-accent-error/60 hover:text-accent-error"
+            onClick={() => { setSearchQuery(""); setLevelFilter(null); setSubsystemFilter(null); }}
           >
             <Trash2 className="w-3 h-3 mr-2" />
-            Clear
+            Reset
           </TacticalButton>
         </div>
       </div>
@@ -184,30 +174,33 @@ export const LogsScreen = () => {
             />
           </TacticalCard>
 
-          <TacticalCard title="SUBSYSTEMS" icon={Filter}>
+          <TacticalCard title="CAMERAS" icon={Filter}>
             <div className="space-y-2">
-              {["AUTH", "NET", "AI_CORE", "SYS", "CAM_DRV", "STORAGE"].map(
-                (sub) => (
-                  <button
-                    key={sub}
-                    className="w-full flex justify-between items-center p-2 bg-surface-lowest border border-white/5 hover:border-primary-glow/30 transition-colors group"
-                  >
-                    <span className="text-[10px] font-mono text-text-dim group-hover:text-white uppercase">
-                      {sub}
-                    </span>
-                    <ChevronRight className="w-3 h-3 text-text-dim/20 group-hover:text-primary-glow" />
-                  </button>
-                ),
+              {subsystems.length === 0 && (
+                <div className="text-[10px] font-mono text-text-dim/40 uppercase p-2">No cameras yet</div>
               )}
+              {subsystems.map((sub) => (
+                <button
+                  key={sub}
+                  onClick={() => setSubsystemFilter(subsystemFilter === sub ? null : sub)}
+                  className={`w-full flex justify-between items-center p-2 bg-surface-lowest border transition-colors group ${subsystemFilter === sub ? "border-primary-glow/60" : "border-white/5 hover:border-primary-glow/30"}`}
+                >
+                  <span className={`text-[10px] font-mono uppercase ${subsystemFilter === sub ? "text-primary-glow" : "text-text-dim group-hover:text-white"}`}>
+                    {sub}
+                  </span>
+                  <ChevronRight className="w-3 h-3 text-text-dim/20 group-hover:text-primary-glow" />
+                </button>
+              ))}
             </div>
           </TacticalCard>
 
           <TacticalCard title="LOG_LEVELS">
             <div className="grid grid-cols-2 gap-2">
-              {["INFO", "WARN", "ERROR", "DEBUG"].map((level) => (
+              {(["INFO", "WARN", "ERROR", "DEBUG"] as Level[]).map((level) => (
                 <button
                   key={level}
-                  className="p-2 bg-surface-lowest border border-white/5 text-[9px] font-mono text-text-dim hover:text-white uppercase"
+                  onClick={() => setLevelFilter(levelFilter === level ? null : level)}
+                  className={`p-2 bg-surface-lowest border text-[9px] font-mono uppercase ${levelFilter === level ? "border-primary-glow/60 text-primary-glow" : "border-white/5 text-text-dim hover:text-white"}`}
                 >
                   {level}
                 </button>
@@ -220,12 +213,11 @@ export const LogsScreen = () => {
         <div className="col-span-12 lg:col-span-9 bg-surface-lowest border border-white/5 flex flex-col overflow-hidden relative">
           <div className="absolute inset-0 scanline opacity-[0.03] pointer-events-none"></div>
 
-          {/* Terminal Header */}
           <div className="p-3 bg-surface-high border-b border-white/5 flex justify-between items-center">
             <div className="flex items-center gap-3">
               <Terminal className="w-4 h-4 text-primary-glow" />
               <span className="text-[10px] font-mono text-text-dim uppercase tracking-widest">
-                root@Visual Thread Detection:~# tail -f /var/log/syslog
+                root@VTD:~# tail -f /var/log/detections
               </span>
             </div>
             <div className="flex gap-1">
@@ -235,25 +227,22 @@ export const LogsScreen = () => {
             </div>
           </div>
 
-          {/* Terminal Content */}
-          <div
-            className="flex-1 overflow-y-auto p-4 font-mono text-[11px] space-y-1 custom-scrollbar"
-            ref={scrollRef}
-          >
-            {filteredLogs.map((log) => (
+          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 font-mono text-[11px] space-y-1 custom-scrollbar">
+            {displayLogs.length === 0 && (
+              <div className="text-text-dim/40 px-2">No log entries match the current filters.</div>
+            )}
+            {displayLogs.map((log) => (
               <div
                 key={log.id}
-                className={`flex gap-4 group hover:bg-white/5 py-0.5 px-2 -mx-2 transition-colors ${log.id === newestLogId ? "animate-[fadeSlideIn_0.3s_ease-out]" : ""}`}
+                className="flex gap-4 group hover:bg-white/5 py-0.5 px-2 -mx-2 transition-colors"
               >
-                <span className="text-text-dim/30 shrink-0">
-                  [{new Date(log.timestamp).toLocaleTimeString()}]
+                <span className="text-text-dim/30 shrink-0" title={formatLogDateTime(log.timestamp)}>
+                  [{formatLogTime(log.timestamp)}]
                 </span>
-                <span
-                  className={`w-16 shrink-0 font-bold ${getLevelColor(log.level)}`}
-                >
+                <span className={`w-16 shrink-0 font-bold ${getLevelColor(log.level)}`}>
                   {log.level}
                 </span>
-                <span className="text-secondary-glow/60 shrink-0 w-20">
+                <span className="text-secondary-glow/60 shrink-0 w-24">
                   [{log.subsystem}]
                 </span>
                 <span className="text-white/80">{log.message}</span>
@@ -264,15 +253,14 @@ export const LogsScreen = () => {
             </div>
           </div>
 
-          {/* Terminal Footer */}
           <div className="p-2 bg-surface-low border-t border-white/5 flex justify-between items-center px-4">
             <span className="text-[9px] font-mono text-text-dim/40 uppercase">
-              Showing {filteredLogs.length} entries
+              Showing {displayLogs.length} entries
             </span>
             <div className="flex gap-4 text-[9px] font-mono text-text-dim/40 uppercase">
+              <span className="text-text-dim/60" title="Times shown in your local timezone">TZ: {LOCAL_TZ}</span>
               <span>UTF-8</span>
-              <span>LF</span>
-              <span>Visual Thread Detection_OS v2.04</span>
+              <span>VTD_OS v2.04</span>
             </div>
           </div>
         </div>

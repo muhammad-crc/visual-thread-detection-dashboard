@@ -14,6 +14,9 @@ export interface Alert {
   severity: 'critical' | 'warning' | 'info';
   description: string;
   confidence: number;
+  imageUrl?: string | null;
+  deviceId?: string;
+  resolved?: boolean;
 }
 
 export interface Camera {
