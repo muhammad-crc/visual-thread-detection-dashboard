@@ -6,6 +6,7 @@
  */
 
 import { Alert } from './types';
+import { authHeader, getToken } from './auth';
 
 // Base URL of the backend. Override with VITE_API_URL in .env (e.g. http://localhost:8000).
 const API_URL: string =
@@ -23,21 +24,27 @@ export function streamUrl(cameraId?: string): string {
   return `${STREAM_URL}/stream${q}`;
 }
 
-/** Build the matching ws:// or wss:// URL for the /ws endpoint. */
+/** Build the matching ws:// or wss:// URL for the /ws endpoint (token in query). */
 function wsUrl(): string {
-  return API_URL.replace(/^http/, 'ws') + '/ws';
+  const base = API_URL.replace(/^http/, 'ws') + '/ws';
+  const t = getToken();
+  return t ? `${base}?token=${encodeURIComponent(t)}` : base;
 }
 
-/** Fetch recent alerts (newest first). */
-export async function getAlerts(limit = 50): Promise<Alert[]> {
-  const res = await fetch(`${API_URL}/alerts?limit=${limit}`);
+/**
+ * Fetch recent alerts (newest first). The backend scopes results to the logged-in
+ * user automatically; a super-admin may pass `ownerId` to view one admin's alerts.
+ */
+export async function getAlerts(limit = 50, ownerId?: string): Promise<Alert[]> {
+  const q = ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : '';
+  const res = await fetch(`${API_URL}/alerts?limit=${limit}${q}`, { headers: { ...authHeader() } });
   if (!res.ok) throw new Error(`GET /alerts failed: ${res.status}`);
   return res.json();
 }
 
 /** Delete an alert (also removes its Cloudinary image on the backend). */
 export async function deleteAlert(id: string): Promise<void> {
-  const res = await fetch(`${API_URL}/alerts/${id}`, { method: 'DELETE' });
+  const res = await fetch(`${API_URL}/alerts/${id}`, { method: 'DELETE', headers: { ...authHeader() } });
   if (!res.ok && res.status !== 204) throw new Error(`DELETE /alerts/${id} failed: ${res.status}`);
 }
 

@@ -10,7 +10,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert } from './types';
 import { getAlerts, deleteAlert, connectAlertSocket } from './api';
 
-export function useAlerts(limit = 100) {
+/**
+ * Live alerts for the current user. The backend already scopes results to the
+ * logged-in account; `ownerId` lets a super-admin view one specific admin's feed.
+ */
+export function useAlerts(limit = 100, ownerId?: string) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -18,15 +22,19 @@ export function useAlerts(limit = 100) {
 
   useEffect(() => {
     let mounted = true;
+    setLoading(true);
 
-    getAlerts(limit)
+    getAlerts(limit, ownerId)
       .then((data) => mounted && setAlerts(data))
       .catch((e) => mounted && setError(e.message))
       .finally(() => mounted && setLoading(false));
 
     const disconnect = connectAlertSocket({
-      onCreated: (alert) =>
-        setAlerts((prev) => [alert, ...prev.filter((a) => a.id !== alert.id)]),
+      onCreated: (alert) => {
+        // When viewing one admin's feed, ignore live events for other owners.
+        if (ownerId && alert.ownerId !== ownerId) return;
+        setAlerts((prev) => [alert, ...prev.filter((a) => a.id !== alert.id)]);
+      },
       onDeleted: (id) => setAlerts((prev) => prev.filter((a) => a.id !== id)),
       onStatusChange: (isConnected) => mounted && setConnected(isConnected)
     });
@@ -35,16 +43,16 @@ export function useAlerts(limit = 100) {
       mounted = false;
       disconnect();
     };
-  }, [limit]);
+  }, [limit, ownerId]);
 
   const remove = useCallback(async (id: string) => {
     setAlerts((prev) => prev.filter((a) => a.id !== id));
     try {
       await deleteAlert(id);
     } catch {
-      getAlerts(limit).then(setAlerts).catch(() => undefined);
+      getAlerts(limit, ownerId).then(setAlerts).catch(() => undefined);
     }
-  }, [limit]);
+  }, [limit, ownerId]);
 
   return { alerts, connected, loading, error, remove };
 }

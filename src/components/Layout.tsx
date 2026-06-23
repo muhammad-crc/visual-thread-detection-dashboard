@@ -13,11 +13,13 @@ import {
   Network,
   Menu,
   X,
+  UserCog,
 } from "lucide-react";
-import { Screen } from "../types";
+import { Screen, User } from "../types";
 
 interface LayoutProps {
   children: React.ReactNode;
+  user: User;
   activeScreen: Screen;
   onScreenChange: (screen: Screen) => void;
   onLogout: () => void;
@@ -25,6 +27,7 @@ interface LayoutProps {
 
 export const Layout = ({
   children,
+  user,
   activeScreen,
   onScreenChange,
   onLogout,
@@ -65,7 +68,18 @@ export const Layout = ({
     { id: "analytics", label: "Analytics", icon: Activity },
     { id: "logs", label: "Logs", icon: Terminal },
     { id: "config", label: "Settings", icon: Settings },
+    // Super-admin only: manage admin accounts.
+    ...(user.role === "superadmin"
+      ? [{ id: "admins", label: "Admins", icon: UserCog }]
+      : []),
   ];
+
+  const initials = (user.name || user.email || "?")
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join("");
 
   return (
     <div className="min-h-screen bg-background text-white flex flex-col overflow-hidden">
@@ -86,7 +100,7 @@ export const Layout = ({
             )}
           </button>
           <span className="text-base sm:text-xl font-black tracking-widest text-primary-glow font-headline uppercase truncate">
-            Visual Thread Detection
+            Visual Threat Detection
           </span>
           <nav className="hidden md:flex gap-6">
             {navItems.map((item) => (
@@ -111,13 +125,22 @@ export const Layout = ({
             <BellRing className="w-5 h-5" />
             <span className="absolute top-2 right-2 w-2 h-2 bg-accent-error rounded-full ring-2 ring-background"></span>
           </button>
-          <div className="w-8 h-8 rounded bg-surface-highest border border-white/10 overflow-hidden">
-            <img
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuBhG-pijSCA9TruqBD338-iMH3aHkY5hugnZLhTHaI9naSOvWUao8-73Bp1rr7ACQvXUgsEoyBVRICZxT0yOYVjot2JwK8zfoNh4MxAuSUQAQAYVKCOTBWShPfzIrjQOt6tdW4qAU5wyIBZPjF2_fIFz7FQiEgc8X9EtQcwGe-O89Jy74QWo1SxAr4bq493G7a8Zk3Z1vBbjWB22JoSWEXB6888QR5K39QksxxTgxTzFuFkL290as3D7tFlDluCQIfF5-GMLP7l0DIi"
-              alt="Operator"
-              className="w-full h-full object-cover"
-            />
+          <div className="hidden sm:flex flex-col items-end leading-tight">
+            <span className="font-headline text-[11px] font-bold text-white truncate max-w-[140px]">{user.name || user.email}</span>
+            <span className={`font-mono text-[8px] uppercase tracking-widest ${user.role === "superadmin" ? "text-secondary-glow" : "text-text-dim"}`}>
+              {user.role === "superadmin" ? "SUPER ADMIN" : "ADMIN"}
+            </span>
           </div>
+          <div className="w-8 h-8 rounded bg-surface-highest border border-primary-glow/30 flex items-center justify-center font-headline text-[11px] font-bold text-primary-glow">
+            {initials}
+          </div>
+          <button
+            onClick={onLogout}
+            title="Log out"
+            className="p-2 text-text-dim hover:text-accent-error hover:bg-surface-high transition-all rounded"
+          >
+            <Lock className="w-5 h-5" />
+          </button>
         </div>
       </header>
 

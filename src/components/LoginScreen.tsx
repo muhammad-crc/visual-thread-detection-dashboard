@@ -6,17 +6,31 @@ import {
   AlertCircle,
   Eye,
   Lock,
-  Hash,
+  Mail,
 } from "lucide-react";
 import { TacticalButton, TacticalInput } from "./TacticalComponents";
+import { login } from "../auth";
+import { User } from "../types";
 
-export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
-  const [operatorId, setOperatorId] = useState("");
-  const [accessSequence, setAccessSequence] = useState("");
+export const LoginScreen = ({ onLogin }: { onLogin: (user: User) => void }) => {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    onLogin();
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const user = await login(email.trim(), password);
+      onLogin(user);
+    } catch (err: any) {
+      setError(err?.message || "Login failed");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -42,7 +56,7 @@ export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
       {/* Mobile: compact header — status stacked below title to avoid overlap */}
       <header className="md:hidden sticky top-0 z-50 w-full border-b border-white/5 bg-background/95 backdrop-blur-sm pt-[max(0.75rem,env(safe-area-inset-top))] px-4 pb-3">
         <div className="font-headline font-black text-lg leading-tight tracking-[0.12em] text-primary-glow">
-          Visual Thread Detection
+          Visual Threat Detection
         </div>
         <div className="mt-1 font-mono text-[11px] text-text-dim tracking-widest uppercase">
           Global Surveillance Network // v2.04
@@ -69,7 +83,7 @@ export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
       {/* Desktop: Top Left Identity Anchor */}
       <div className="hidden md:flex fixed top-6 left-8 flex-col gap-1 z-50">
         <div className="font-headline font-black text-2xl tracking-[0.2em] text-primary-glow">
-          Visual Thread Detection
+          Visual Threat Detection
         </div>
         <div className="font-mono text-[10px] text-text-dim tracking-widest uppercase">
           Global Surveillance Network // v2.04
@@ -109,7 +123,7 @@ export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
             <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-primary-glow"></div>
           </div>
           <h1 className="hidden md:block font-headline text-3xl font-black text-white tracking-tighter uppercase text-center mb-2">
-            Visual Thread Detection
+            Visual Threat Detection
           </h1>
           <p className="font-mono text-[11px] md:text-[10px] text-text-dim tracking-[0.2em] md:tracking-[0.25em] uppercase border-y border-white/10 py-1.5 px-1 text-center">
             Biometric Verification Required
@@ -120,26 +134,35 @@ export const LoginScreen = ({ onLogin }: { onLogin: () => void }) => {
           <div className="absolute top-0 right-0 w-8 h-8 border-t border-r border-white/10"></div>
           <form onSubmit={handleSubmit} className="space-y-6">
             <TacticalInput
-              label="Operator Identifier"
-              placeholder="NODE_ADMIN_XXXX"
-              icon={Hash}
-              value={operatorId}
-              onChange={(e: any) => setOperatorId(e.target.value)}
+              label="Operator Email"
+              placeholder="admin@vtd.com"
+              icon={Mail}
+              type="email"
+              value={email}
+              onChange={(e: any) => setEmail(e.target.value)}
             />
             <TacticalInput
               label="Access Sequence"
               type="password"
               placeholder="••••••••••••"
               icon={Lock}
-              value={accessSequence}
-              onChange={(e: any) => setAccessSequence(e.target.value)}
+              value={password}
+              onChange={(e: any) => setPassword(e.target.value)}
             />
+
+            {error && (
+              <div className="flex items-center gap-2 px-3 py-2 bg-accent-error/10 border border-accent-error/30 font-mono text-[11px] text-accent-error">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {error}
+              </div>
+            )}
 
             <TacticalButton
               type="submit"
-              className="w-full flex items-center justify-center gap-3"
+              disabled={busy}
+              className="w-full flex items-center justify-center gap-3 disabled:opacity-60"
             >
-              Authorize Access
+              {busy ? "Authorizing..." : "Authorize Access"}
               <Fingerprint className="w-5 h-5" />
             </TacticalButton>
 
