@@ -16,8 +16,8 @@ import { useAlerts } from '../useAlerts';
 
 const TYPE_COLORS: Record<string, string> = {
   weapon: '#ff3e3e',
-  fighting: '#00f1fe',
-  shoplifting: '#00ffaa'
+  fighting: '#8fb0ff',
+  shoplifting: '#1853ff'
 };
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -81,15 +81,15 @@ export const AnalyticsScreen = () => {
                 <YAxis stroke="#ffffff40" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{ backgroundColor: '#0a0a0c', border: '1px solid #ffffff10', fontSize: '10px' }}
-                  itemStyle={{ color: '#00ffaa' }}
+                  itemStyle={{ color: '#1853ff' }}
                 />
                 <Line
                   type="monotone"
                   dataKey="threats"
-                  stroke="#00ffaa"
+                  stroke="#1853ff"
                   strokeWidth={3}
-                  dot={{ r: 4, fill: '#00ffaa' }}
-                  activeDot={{ r: 6, fill: '#00ffaa', stroke: '#fff' }}
+                  dot={{ r: 4, fill: '#1853ff' }}
+                  activeDot={{ r: 6, fill: '#1853ff', stroke: '#fff' }}
                 />
               </LineChart>
             </ResponsiveContainer>

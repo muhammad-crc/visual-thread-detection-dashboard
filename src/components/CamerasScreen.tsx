@@ -134,7 +134,7 @@ export const CamerasScreen = () => {
               <div className="text-xs font-headline font-bold text-white mb-1">{cam.name}</div>
               <div className="text-[9px] font-mono text-text-dim/40 tracking-widest">{cam.total} ALERTS // {cam.critical} CRITICAL</div>
               {selectedId === cam.id && (
-                <motion.div layoutId="active-indicator" className="absolute left-0 top-0 bottom-0 w-1 bg-primary-glow shadow-[0_0_10px_#00ffaa]" />
+                <motion.div layoutId="active-indicator" className="absolute left-0 top-0 bottom-0 w-1 bg-primary-glow shadow-[0_0_10px_#1853ff]" />
               )}
             </button>
           ))}

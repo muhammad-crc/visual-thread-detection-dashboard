@@ -202,7 +202,7 @@ export const LoginScreen = ({ onLogin }: { onLogin: (user: User) => void }) => {
             UPLINK_PRIMARY
           </span>
           <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 bg-primary-glow shadow-[0_0_5px_#00ffaa]"></div>
+            <div className="w-1.5 h-1.5 bg-primary-glow shadow-[0_0_5px_#1853ff]"></div>
             <span className="font-mono text-[10px] md:text-[9px] uppercase tracking-widest text-secondary-glow">
               HEARTBEAT
             </span>

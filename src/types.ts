@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type Screen = 'login' | 'dashboard' | 'cameras' | 'alerts' | 'analytics' | 'logs' | 'config' | 'admins';
+export type Screen = 'login' | 'dashboard' | 'cameras' | 'alerts' | 'analytics' | 'logs' | 'config' | 'admins' | 'docs' | 'usecases';
 
 export type Role = 'admin' | 'superadmin';
 
