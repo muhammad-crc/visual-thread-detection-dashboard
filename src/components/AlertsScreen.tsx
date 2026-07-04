@@ -21,7 +21,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { ConfirmModal } from './ConfirmModal';
 import { useAlerts } from '../useAlerts';
 import { Alert } from '../types';
-import { isNetworkAlert } from '../alertKind';
+import { isNetworkAlert, attackLabel } from '../alertKind';
 
 type AlertTab = 'visual' | 'behaviour';
 
@@ -55,8 +55,8 @@ export const AlertsScreen = () => {
         cancelLabel="Cancel"
         message={
           pendingDelete?.imageUrl
-            ? `Delete this ${pendingDelete.type.toUpperCase()} alert and its snapshot from Cloudinary? This cannot be undone.`
-            : `Delete this ${pendingDelete?.type?.toUpperCase() ?? ''} alert? This cannot be undone.`
+            ? `Delete this ${attackLabel(pendingDelete.type)} alert and its snapshot from Cloudinary? This cannot be undone.`
+            : `Delete this ${pendingDelete ? attackLabel(pendingDelete.type) : ''} alert? This cannot be undone.`
         }
         onConfirm={() => {
           if (pendingDelete) remove(pendingDelete.id);
@@ -137,7 +137,7 @@ export const AlertsScreen = () => {
 
       <div className="grid grid-cols-1 gap-4">
         {filtered.map((alert, i) => {
-          const subtitle = `${alert.type.toUpperCase()} · ${alert.cameraId} · ${alert.location} · ${(alert.confidence * 100).toFixed(1)}%`;
+          const subtitle = `${attackLabel(alert.type)} · ${alert.cameraId} · ${alert.location} · ${(alert.confidence * 100).toFixed(1)}%`;
           return (
             <motion.div
               key={alert.id}
@@ -153,7 +153,7 @@ export const AlertsScreen = () => {
               {/* Thumbnail (or icon if no snapshot) */}
               {alert.imageUrl ? (
                 <button
-                  onClick={() => setLightbox({ url: alert.imageUrl!, title: alert.type, subtitle })}
+                  onClick={() => setLightbox({ url: alert.imageUrl!, title: attackLabel(alert.type), subtitle })}
                   className="relative w-28 h-28 shrink-0 overflow-hidden border border-white/10 group/thumb"
                   title="Click to enlarge"
                 >
@@ -178,7 +178,7 @@ export const AlertsScreen = () => {
                   <div>
                     <div className="flex items-center gap-3 mb-1">
                       <span className="text-[10px] font-mono font-bold text-text-dim/60">{alert.id.slice(-6).toUpperCase()}</span>
-                      <h3 className="text-lg font-headline font-black text-white uppercase tracking-tight">{alert.type}</h3>
+                      <h3 className="text-lg font-headline font-black text-white uppercase tracking-tight">{attackLabel(alert.type)}</h3>
                     </div>
                     <div className="flex gap-4 text-[10px] font-mono text-text-dim/40 uppercase tracking-widest">
                       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {new Date(alert.timestamp).toLocaleTimeString()}</span>
@@ -200,7 +200,7 @@ export const AlertsScreen = () => {
 
                 <div className="flex gap-3 pt-2">
                   {alert.imageUrl ? (
-                    <TacticalButton variant="primary" className="text-[9px] py-1.5 px-4" onClick={() => setLightbox({ url: alert.imageUrl!, title: alert.type, subtitle })}>
+                    <TacticalButton variant="primary" className="text-[9px] py-1.5 px-4" onClick={() => setLightbox({ url: alert.imageUrl!, title: attackLabel(alert.type), subtitle })}>
                       <Eye className="w-3 h-3 mr-2" />
                       View Footage
                     </TacticalButton>

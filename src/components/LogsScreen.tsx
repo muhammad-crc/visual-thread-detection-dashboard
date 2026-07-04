@@ -17,7 +17,7 @@ import {
 } from "./TacticalComponents";
 import { useAlerts } from "../useAlerts";
 import { Alert } from "../types";
-import { alertKind, AlertKind } from "../alertKind";
+import { alertKind, AlertKind, attackLabel } from "../alertKind";
 
 type Level = "INFO" | "WARN" | "ERROR" | "DEBUG";
 type KindFilter = "all" | AlertKind;
@@ -69,7 +69,7 @@ function alertToLog(alert: Alert): LogEntry {
     timestamp: alert.timestamp,
     subsystem: alert.cameraId || "CAM",
     level,
-    message: `${alert.type.toUpperCase()} @ ${alert.location} — conf ${(alert.confidence * 100).toFixed(1)}% — ${alert.description}`,
+    message: `${attackLabel(alert.type)} @ ${alert.location} — conf ${(alert.confidence * 100).toFixed(1)}% — ${alert.description}`,
     kind: alertKind(alert),
   };
 }

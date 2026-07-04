@@ -21,7 +21,7 @@ import { ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { TacticalCard } from './TacticalComponents';
 import { ImageLightbox } from './ImageLightbox';
 import { useAlerts } from '../useAlerts';
-import { alertKind, AlertKind } from '../alertKind';
+import { alertKind, AlertKind, attackLabel } from '../alertKind';
 
 type ViewMode = 'all' | AlertKind;
 
@@ -294,7 +294,7 @@ export const DashboardScreen = () => {
             {view.slice(0, 30).map((alert) => (
               <div key={alert.id} className={`p-3 bg-black/30 border-l-2 ${borderForSeverity(alert.severity)} flex flex-col gap-1`}>
                 <div className="flex justify-between items-center gap-3">
-                  <span className="text-[10px] font-mono font-bold text-white/90 uppercase truncate">{alert.type} - {alert.cameraId}</span>
+                  <span className="text-[10px] font-mono font-bold text-white/90 uppercase truncate">{attackLabel(alert.type)} - {alert.cameraId}</span>
                   <span className="text-[9px] font-mono text-text-dim/50 shrink-0">{new Date(alert.timestamp).toLocaleTimeString()}</span>
                 </div>
                 <div className="text-[11px] text-text-dim leading-relaxed">{alert.description}</div>
@@ -321,7 +321,7 @@ export const DashboardScreen = () => {
                     <div className="flex justify-between items-center gap-3 mb-1">
                       <span className="text-[11px] font-mono font-bold text-white uppercase flex items-center gap-2">
                         <Network className="w-3.5 h-3.5 text-primary-glow" />
-                        {alert.type} · {alert.cameraId}
+                        {attackLabel(alert.type)} · {alert.cameraId}
                       </span>
                       <span className="text-[10px] font-mono text-primary-glow shrink-0">{(alert.confidence * 100).toFixed(1)}%</span>
                     </div>
@@ -350,11 +350,11 @@ export const DashboardScreen = () => {
             <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
               <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
                 {snapshots.map((alert) => {
-                  const subtitle = `${alert.type.toUpperCase()} - ${alert.cameraId} - ${alert.location} - ${(alert.confidence * 100).toFixed(1)}%`;
+                  const subtitle = `${attackLabel(alert.type)} - ${alert.cameraId} - ${alert.location} - ${(alert.confidence * 100).toFixed(1)}%`;
                   return (
                     <button
                       key={alert.id}
-                      onClick={() => setLightbox({ url: alert.imageUrl!, title: alert.type, subtitle })}
+                      onClick={() => setLightbox({ url: alert.imageUrl!, title: attackLabel(alert.type), subtitle })}
                       className="relative group aspect-video bg-surface-lowest overflow-hidden border border-white/10 hover:border-primary-glow/70 transition-colors"
                       title="Click to enlarge"
                     >
@@ -365,7 +365,7 @@ export const DashboardScreen = () => {
                       </div>
                       <div className="absolute top-2 left-2 flex gap-1">
                         <span className="bg-background/80 px-1.5 py-0.5 text-[8px] font-mono border border-white/10 text-white">{alert.cameraId}</span>
-                        <span className="bg-accent-error/80 px-1.5 text-[8px] font-bold text-white flex items-center">{alert.type.toUpperCase()}</span>
+                        <span className="bg-accent-error/80 px-1.5 text-[8px] font-bold text-white flex items-center">{attackLabel(alert.type)}</span>
                       </div>
                       <div className="absolute bottom-2 right-2 text-[9px] font-mono text-white/70 bg-background/70 px-1.5">{new Date(alert.timestamp).toLocaleTimeString()}</div>
                     </button>
