@@ -6,6 +6,9 @@ import {
   Trash2,
   Filter,
   ChevronRight,
+  Camera,
+  Network,
+  Layers,
 } from "lucide-react";
 import {
   TacticalCard,
@@ -14,8 +17,10 @@ import {
 } from "./TacticalComponents";
 import { useAlerts } from "../useAlerts";
 import { Alert } from "../types";
+import { alertKind, AlertKind } from "../alertKind";
 
 type Level = "INFO" | "WARN" | "ERROR" | "DEBUG";
+type KindFilter = "all" | AlertKind;
 
 // The browser's local IANA timezone (e.g. "Asia/Karachi"), shown in the footer.
 const LOCAL_TZ = (() => {
@@ -52,6 +57,7 @@ interface LogEntry {
   subsystem: string;
   level: Level;
   message: string;
+  kind: AlertKind;
 }
 
 // Each detection alert is rendered as a log line.
@@ -64,6 +70,7 @@ function alertToLog(alert: Alert): LogEntry {
     subsystem: alert.cameraId || "CAM",
     level,
     message: `${alert.type.toUpperCase()} @ ${alert.location} — conf ${(alert.confidence * 100).toFixed(1)}% — ${alert.description}`,
+    kind: alertKind(alert),
   };
 }
 
@@ -72,8 +79,12 @@ export const LogsScreen = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<Level | null>(null);
   const [subsystemFilter, setSubsystemFilter] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
 
   const logs = useMemo(() => alerts.map(alertToLog), [alerts]);
+
+  const visualCount = useMemo(() => logs.filter((l) => l.kind === "visual").length, [logs]);
+  const behaviourCount = useMemo(() => logs.filter((l) => l.kind === "behaviour").length, [logs]);
 
   // Distinct cameras present in the data, for the sidebar filter.
   const subsystems = useMemo(
@@ -89,7 +100,8 @@ export const LogsScreen = () => {
       log.level.toLowerCase().includes(q);
     const matchesLevel = !levelFilter || log.level === levelFilter;
     const matchesSub = !subsystemFilter || log.subsystem === subsystemFilter;
-    return matchesSearch && matchesLevel && matchesSub;
+    const matchesKind = kindFilter === "all" || log.kind === kindFilter;
+    return matchesSearch && matchesLevel && matchesSub && matchesKind;
   });
 
   // `alerts` is newest-first; show logs chronologically (newest at the bottom)
@@ -146,7 +158,27 @@ export const LogsScreen = () => {
             </span>
           </div>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-3 items-center">
+          {/* Visual / Behaviour source filter */}
+          <div className="flex border border-white/10">
+            {([
+              { id: "all" as KindFilter, label: "All", icon: Layers, count: logs.length },
+              { id: "visual" as KindFilter, label: "Visual", icon: Camera, count: visualCount },
+              { id: "behaviour" as KindFilter, label: "Behaviour", icon: Network, count: behaviourCount },
+            ]).map((k) => (
+              <button
+                key={k.id}
+                onClick={() => setKindFilter(k.id)}
+                className={`flex items-center gap-1.5 px-3 py-2 text-[10px] font-mono uppercase transition-colors border-r border-white/10 last:border-r-0 ${
+                  kindFilter === k.id ? "bg-primary-glow text-white" : "text-text-dim hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <k.icon className="w-3 h-3" />
+                {k.label}
+                <span className={kindFilter === k.id ? "text-white/80" : "text-text-dim/50"}>{k.count}</span>
+              </button>
+            ))}
+          </div>
           <TacticalButton variant="ghost" className="text-[10px] py-2" onClick={exportLogs}>
             <Download className="w-3 h-3 mr-2" />
             Download
@@ -154,7 +186,7 @@ export const LogsScreen = () => {
           <TacticalButton
             variant="ghost"
             className="text-[10px] py-2 text-accent-error/60 hover:text-accent-error"
-            onClick={() => { setSearchQuery(""); setLevelFilter(null); setSubsystemFilter(null); }}
+            onClick={() => { setSearchQuery(""); setLevelFilter(null); setSubsystemFilter(null); setKindFilter("all"); }}
           >
             <Trash2 className="w-3 h-3 mr-2" />
             Reset

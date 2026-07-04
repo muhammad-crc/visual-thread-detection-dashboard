@@ -8,7 +8,9 @@ import {
   Cpu,
   Eye,
   Gauge,
+  Layers,
   Layers3,
+  Network,
   Radar,
   ShieldCheck,
   Siren,
@@ -19,6 +21,9 @@ import { ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { TacticalCard } from './TacticalComponents';
 import { ImageLightbox } from './ImageLightbox';
 import { useAlerts } from '../useAlerts';
+import { alertKind, AlertKind } from '../alertKind';
+
+type ViewMode = 'all' | AlertKind;
 
 const AnimatedWorkflow = () => (
   <div className="relative h-full min-h-[360px] overflow-hidden noise-card">
@@ -143,43 +148,57 @@ const ProcessCarousel = () => {
 export const DashboardScreen = () => {
   const { alerts, connected } = useAlerts();
   const [lightbox, setLightbox] = useState<{ url: string; title: string; subtitle: string } | null>(null);
+  const [mode, setMode] = useState<ViewMode>('all');
 
-  const snapshots = alerts.filter((a) => a.imageUrl);
-  const cameras = new Set(alerts.map((a) => a.cameraId));
-  const criticalCount = alerts.filter((a) => a.severity === 'critical').length;
+  // All data widgets below follow the selected view (camera vs network vs both).
+  const view = useMemo(
+    () => (mode === 'all' ? alerts : alerts.filter((a) => alertKind(a) === mode)),
+    [alerts, mode]
+  );
+
+  const snapshots = view.filter((a) => a.imageUrl);
+  const cameras = new Set(view.map((a) => a.cameraId));
+  const criticalCount = view.filter((a) => a.severity === 'critical').length;
 
   const oneHourAgo = Date.now() - 60 * 60 * 1000;
-  const recentCount = alerts.filter((a) => new Date(a.timestamp).getTime() >= oneHourAgo).length;
-  const recentCritical = alerts.filter(
+  const recentCount = view.filter((a) => new Date(a.timestamp).getTime() >= oneHourAgo).length;
+  const recentCritical = view.filter(
     (a) => a.severity === 'critical' && new Date(a.timestamp).getTime() >= oneHourAgo
   ).length;
   const threatIndex = recentCount ? recentCritical / recentCount : 0;
 
-  const countByType = (type: string) => alerts.filter((a) => a.type.toLowerCase() === type).length;
-  const clusters = [
+  const countByType = (type: string) => view.filter((a) => a.type.toLowerCase() === type).length;
+  const visualClusters = [
     { label: 'FIREARM', count: countByType('weapon'), color: 'bg-accent-error' },
     { label: 'FIGHTING', count: countByType('fighting'), color: 'bg-primary-glow' },
     { label: 'SHOPLIFTING', count: countByType('shoplifting'), color: 'bg-secondary-glow' }
   ];
+  const behaviourClusters = [
+    { label: 'DOS', count: countByType('dos'), color: 'bg-accent-error' },
+    { label: 'DDOS', count: countByType('ddos'), color: 'bg-primary-glow' },
+    { label: 'BOTNET', count: countByType('botnet'), color: 'bg-secondary-glow' }
+  ];
+  const clusters = mode === 'behaviour' ? behaviourClusters : mode === 'visual' ? visualClusters : [...visualClusters, ...behaviourClusters];
   const maxCluster = Math.max(1, ...clusters.map((c) => c.count));
 
   const chartData = useMemo(() => {
-    const series = alerts
+    const series = view
       .slice(0, 7)
       .reverse()
       .map((a, i) => ({ time: i, value: Math.round(a.confidence * 100) }));
     return series.length ? series : [{ time: 0, value: 0 }];
-  }, [alerts]);
+  }, [view]);
 
-  const avgConf = alerts.length
-    ? (alerts.reduce((s, a) => s + a.confidence, 0) / alerts.length) * 100
+  const avgConf = view.length
+    ? (view.reduce((s, a) => s + a.confidence, 0) / view.length) * 100
     : 0;
 
+  const camerasLabel = mode === 'behaviour' ? 'Active sensors' : 'Active cameras';
   const kpis = [
-    { label: 'Active cameras', value: String(cameras.size || 0), trend: connected ? 'Live link' : 'Offline', icon: Camera },
+    { label: camerasLabel, value: String(cameras.size || 0), trend: connected ? 'Live link' : 'Offline', icon: mode === 'behaviour' ? Network : Camera },
     { label: 'Threat index', value: threatIndex.toFixed(2), trend: threatIndex > 0.5 ? 'Elevated' : 'Stable', icon: Gauge },
     { label: 'Critical alerts', value: String(criticalCount).padStart(2, '0'), trend: criticalCount ? 'Action needed' : 'Clear', icon: Siren },
-    { label: 'Total alerts', value: String(alerts.length), trend: `${recentCount} in 1h`, icon: Activity }
+    { label: 'Total alerts', value: String(view.length), trend: `${recentCount} in 1h`, icon: Activity }
   ];
 
   const borderForSeverity = (sev: string) =>
@@ -220,6 +239,29 @@ export const DashboardScreen = () => {
 
       <ProcessCarousel />
 
+      {/* Source toggle: camera (visual) vs network/IDS (behaviour) vs both */}
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <h2 className="font-headline text-lg font-bold text-white uppercase tracking-widest">Operations overview</h2>
+        <div className="flex border border-white/10">
+          {([
+            { id: 'all' as ViewMode, label: 'All', icon: Layers },
+            { id: 'visual' as ViewMode, label: 'Visual', icon: Camera },
+            { id: 'behaviour' as ViewMode, label: 'Behaviour', icon: Network },
+          ]).map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setMode(m.id)}
+              className={`flex items-center gap-1.5 px-4 py-2 text-[10px] font-mono uppercase tracking-widest transition-colors border-r border-white/10 last:border-r-0 ${
+                mode === m.id ? 'bg-primary-glow text-white' : 'text-text-dim hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <m.icon className="w-3 h-3" />
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {kpis.map((kpi, i) => (
           <TacticalCard key={i}>
@@ -246,10 +288,10 @@ export const DashboardScreen = () => {
             </span>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
-            {alerts.length === 0 && (
+            {view.length === 0 && (
               <div className="text-center py-10 text-[10px] font-mono text-text-dim/60 uppercase">No threats detected</div>
             )}
-            {alerts.slice(0, 30).map((alert) => (
+            {view.slice(0, 30).map((alert) => (
               <div key={alert.id} className={`p-3 bg-black/30 border-l-2 ${borderForSeverity(alert.severity)} flex flex-col gap-1`}>
                 <div className="flex justify-between items-center gap-3">
                   <span className="text-[10px] font-mono font-bold text-white/90 uppercase truncate">{alert.type} - {alert.cameraId}</span>
@@ -261,6 +303,39 @@ export const DashboardScreen = () => {
           </div>
         </section>
 
+        {mode === 'behaviour' ? (
+          <section className="col-span-12 xl:col-span-6 noise-card flex flex-col overflow-hidden min-h-[520px]">
+            <div className="p-4 border-b border-white/10 flex justify-between items-center">
+              <h2 className="text-xs font-headline font-bold text-white uppercase">Attack detail</h2>
+              <span className="text-[9px] font-mono text-text-dim/60 uppercase">Network / IDS · no snapshots</span>
+            </div>
+            {view.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-dim/40">
+                <Network className="w-7 h-7" />
+                <span className="text-[10px] font-mono uppercase">No network attacks yet</span>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+                {view.slice(0, 40).map((alert) => (
+                  <div key={alert.id} className={`p-3 bg-black/30 border-l-2 ${borderForSeverity(alert.severity)}`}>
+                    <div className="flex justify-between items-center gap-3 mb-1">
+                      <span className="text-[11px] font-mono font-bold text-white uppercase flex items-center gap-2">
+                        <Network className="w-3.5 h-3.5 text-primary-glow" />
+                        {alert.type} · {alert.cameraId}
+                      </span>
+                      <span className="text-[10px] font-mono text-primary-glow shrink-0">{(alert.confidence * 100).toFixed(1)}%</span>
+                    </div>
+                    <div className="text-[11px] text-text-dim leading-relaxed">{alert.description}</div>
+                    <div className="mt-1 flex gap-3 text-[9px] font-mono text-text-dim/40 uppercase">
+                      <span>{new Date(alert.timestamp).toLocaleTimeString()}</span>
+                      <span>{alert.location}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
         <section className="col-span-12 xl:col-span-6 noise-card flex flex-col overflow-hidden min-h-[520px]">
           <div className="p-4 border-b border-white/10 flex justify-between items-center">
             <h2 className="text-xs font-headline font-bold text-white uppercase">Recent snapshots</h2>
@@ -300,6 +375,7 @@ export const DashboardScreen = () => {
             </div>
           )}
         </section>
+        )}
 
         <section className="col-span-12 xl:col-span-3 space-y-6">
           <TacticalCard title="AI confidence" icon={TrendingUp}>
@@ -349,7 +425,7 @@ export const DashboardScreen = () => {
                 { label: 'Backend', value: connected ? 'Online' : 'Offline', color: connected ? 'text-primary-glow' : 'text-accent-error' },
                 { label: 'Stream', value: connected ? 'Live' : 'Down', color: connected ? 'text-primary-glow' : 'text-accent-error' },
                 { label: 'Cameras', value: String(cameras.size || 0), color: 'text-secondary-glow' },
-                { label: 'Alerts', value: String(alerts.length), color: 'text-white' }
+                { label: 'Alerts', value: String(view.length), color: 'text-white' }
               ].map((diag, i) => (
                 <div key={i} className="bg-black/30 p-2 border border-white/10">
                   <div className="text-[8px] text-text-dim/70 font-mono uppercase">{diag.label}</div>

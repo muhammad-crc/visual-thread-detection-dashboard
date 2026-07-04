@@ -12,21 +12,31 @@ import {
   Video,
   Wifi,
   WifiOff,
-  ImageOff
+  ImageOff,
+  Network,
+  Camera
 } from 'lucide-react';
 import { TacticalCard, TacticalButton } from './TacticalComponents';
 import { ImageLightbox } from './ImageLightbox';
 import { ConfirmModal } from './ConfirmModal';
 import { useAlerts } from '../useAlerts';
 import { Alert } from '../types';
+import { isNetworkAlert } from '../alertKind';
+
+type AlertTab = 'visual' | 'behaviour';
 
 export const AlertsScreen = () => {
   const { alerts, connected, loading, error, remove } = useAlerts();
   const [lightbox, setLightbox] = useState<{ url: string; title: string; subtitle: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Alert | null>(null);
+  const [tab, setTab] = useState<AlertTab>('visual');
 
-  const criticalCount = alerts.filter((a) => a.severity === 'critical').length;
-  const warningCount = alerts.filter((a) => a.severity === 'warning').length;
+  const visualAlerts = alerts.filter((a) => !isNetworkAlert(a));
+  const behaviourAlerts = alerts.filter(isNetworkAlert);
+  const filtered = tab === 'visual' ? visualAlerts : behaviourAlerts;
+
+  const criticalCount = filtered.filter((a) => a.severity === 'critical').length;
+  const warningCount = filtered.filter((a) => a.severity === 'warning').length;
 
   return (
     <div className="space-y-6">
@@ -79,6 +89,32 @@ export const AlertsScreen = () => {
         </div>
       </div>
 
+      {/* Sub-tabs: separate camera (visual) alerts from IDS network (behaviour) alerts */}
+      <div className="flex gap-2 border-b border-white/10">
+        {([
+          { id: 'visual' as AlertTab, label: 'Visual', sub: 'Camera detections', icon: Camera, count: visualAlerts.length },
+          { id: 'behaviour' as AlertTab, label: 'Behaviour', sub: 'Network / IDS attacks', icon: Network, count: behaviourAlerts.length },
+        ]).map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`
+              flex items-center gap-2 px-4 py-3 -mb-px border-b-2 transition-all
+              ${tab === t.id
+                ? 'border-primary-glow text-white'
+                : 'border-transparent text-text-dim hover:text-white'}
+            `}
+          >
+            <t.icon className="w-4 h-4" />
+            <span className="font-headline text-sm font-bold uppercase">{t.label}</span>
+            <span className={`text-[10px] font-mono px-1.5 py-0.5 border ${tab === t.id ? 'border-primary-glow/40 text-primary-glow' : 'border-white/10 text-text-dim/60'}`}>
+              {t.count}
+            </span>
+            <span className="hidden md:inline font-mono text-[9px] text-text-dim/40 uppercase ml-1">{t.sub}</span>
+          </button>
+        ))}
+      </div>
+
       {loading && (
         <div className="text-center py-12 font-mono text-[10px] text-primary-glow uppercase tracking-widest animate-pulse">
           Loading_Alerts...
@@ -91,14 +127,16 @@ export const AlertsScreen = () => {
         </div>
       )}
 
-      {!loading && !error && alerts.length === 0 && (
+      {!loading && !error && filtered.length === 0 && (
         <div className="text-center py-12 font-mono text-[10px] text-text-dim/60 uppercase tracking-widest">
-          No alerts yet. Waiting for detections...
+          {tab === 'visual'
+            ? 'No camera alerts yet. Waiting for detections...'
+            : 'No network attacks yet. Waiting for IDS...'}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-4">
-        {alerts.map((alert, i) => {
+        {filtered.map((alert, i) => {
           const subtitle = `${alert.type.toUpperCase()} · ${alert.cameraId} · ${alert.location} · ${(alert.confidence * 100).toFixed(1)}%`;
           return (
             <motion.div
