@@ -6,7 +6,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   LayoutGrid,
-  Lock,
+  LogOut,
   Menu,
   Network,
   Radar,
@@ -180,7 +180,7 @@ export const Layout = ({
             aria-label="Logout"
             title="Log out"
           >
-            <Lock className="w-4 h-4" />
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -231,12 +231,20 @@ export const Layout = ({
             <div className="w-8 h-8 bg-surface-highest border border-primary-glow/30 flex items-center justify-center font-headline text-[11px] font-bold text-primary-glow">
               {initials}
             </div>
-            <button className="p-2 text-text-dim hover:text-white hover:bg-white/[0.07] transition-all relative" aria-label="Notifications">
+            {/* <button className="p-2 text-text-dim hover:text-white hover:bg-white/[0.07] transition-all relative" aria-label="Notifications">
               <BellRing className="w-5 h-5" />
               <span className="absolute top-2 right-2 w-2 h-2 bg-accent-error ring-2 ring-background"></span>
-            </button>
-            <button className="hidden sm:block p-2 text-text-dim hover:text-white hover:bg-white/[0.07] transition-all" aria-label="Shield">
+            </button> */}
+            {/* <button className="hidden sm:block p-2 text-text-dim hover:text-white hover:bg-white/[0.07] transition-all" aria-label="Shield">
               <Shield className="w-5 h-5" />
+            </button> */}
+            <button
+              onClick={onLogout}
+              className="p-2 text-text-dim hover:text-accent-error hover:bg-accent-error/10 transition-all"
+              aria-label="Logout"
+              title="Log out"
+            >
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
