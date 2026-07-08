@@ -4,7 +4,8 @@
  */
 
 import { useState, useEffect } from "react";
-import { Screen, User } from "./types";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { User } from "./types";
 import { Layout } from "./components/Layout";
 import { LoginScreen } from "./components/LoginScreen";
 import { DashboardScreen } from "./components/DashboardScreen";
@@ -20,7 +21,6 @@ import { fetchMe, getStoredUser, logout } from "./auth";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [activeScreen, setActiveScreen] = useState<Screen>("dashboard");
   const [isAuthReady, setIsAuthReady] = useState(false);
 
   // On load, validate any stored token against the backend.
@@ -37,7 +37,6 @@ export default function App() {
 
   const handleLogin = (u: User) => {
     setUser(u);
-    setActiveScreen("dashboard");
   };
 
   const handleLogout = () => {
@@ -64,39 +63,26 @@ export default function App() {
 
   const isSuper = user.role === "superadmin";
 
-  const renderScreen = () => {
-    switch (activeScreen) {
-      case "dashboard":
-        return <DashboardScreen />;
-      case "cameras":
-        return <CamerasScreen />;
-      case "alerts":
-        return <AlertsScreen />;
-      case "analytics":
-        return <AnalyticsScreen />;
-      case "logs":
-        return <LogsScreen />;
-      case "config":
-        return <ConfigScreen />;
-      case "docs":
-        return <DocumentationScreen />;
-      case "usecases":
-        return <UseCasesScreen />;
-      case "admins":
-        return isSuper ? <AdminsScreen /> : <DashboardScreen />;
-      default:
-        return <DashboardScreen />;
-    }
-  };
-
   return (
-    <Layout
-      user={user}
-      activeScreen={activeScreen}
-      onScreenChange={setActiveScreen}
-      onLogout={handleLogout}
-    >
-      {renderScreen()}
-    </Layout>
+    <BrowserRouter>
+      <Layout user={user} onLogout={handleLogout}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardScreen />} />
+          <Route path="/cameras" element={<CamerasScreen />} />
+          <Route path="/alerts" element={<AlertsScreen />} />
+          <Route path="/analytics" element={<AnalyticsScreen />} />
+          <Route path="/logs" element={<LogsScreen />} />
+          <Route path="/architecture" element={<DocumentationScreen />} />
+          <Route path="/usecases" element={<UseCasesScreen />} />
+          <Route path="/settings" element={<ConfigScreen />} />
+          <Route
+            path="/admins"
+            element={isSuper ? <AdminsScreen /> : <Navigate to="/dashboard" replace />}
+          />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Layout>
+    </BrowserRouter>
   );
 }

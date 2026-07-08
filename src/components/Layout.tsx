@@ -18,20 +18,17 @@ import {
   X,
 } from "lucide-react";
 import { Screen, User } from "../types";
+import { useLocation, useNavigate } from "react-router-dom";
 
 interface LayoutProps {
   children: React.ReactNode;
   user: User;
-  activeScreen: Screen;
-  onScreenChange: (screen: Screen) => void;
   onLogout: () => void;
 }
 
 export const Layout = ({
   children,
   user,
-  activeScreen,
-  onScreenChange,
   onLogout,
 }: LayoutProps) => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -83,6 +80,22 @@ export const Layout = ({
     acc[item.group].push(item);
     return acc;
   }, {});
+
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const screenPaths: Record<Screen, string> = {
+    login: "/login",
+    dashboard: "/dashboard",
+    cameras: "/cameras",
+    alerts: "/alerts",
+    analytics: "/analytics",
+    logs: "/logs",
+    docs: "/architecture",
+    usecases: "/usecases",
+    config: "/settings",
+    admins: "/admins",
+  };
 
   const initials = (user.name || user.email || "?")
     .split(/[\s@.]+/)
@@ -136,13 +149,13 @@ export const Layout = ({
                 <button
                   key={item.id}
                   onClick={() => {
-                    onScreenChange(item.id);
+                    navigate(screenPaths[item.id]);
                     setMobileSidebarOpen(false);
                   }}
                   className={`
                     w-full flex items-center gap-3 px-3 py-3 text-left transition-all border
                     ${
-                      activeScreen === item.id
+                      location.pathname === screenPaths[item.id]
                         ? "bg-primary-glow text-white border-primary-glow shadow-[0_0_26px_rgba(24,83,255,0.28)]"
                         : "bg-white/[0.02] text-text-dim border-transparent hover:text-white hover:border-white/20 hover:bg-white/[0.05]"
                     }
