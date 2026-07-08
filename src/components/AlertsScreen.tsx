@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ToastContainer, useToast } from './Toast';
 import {
   ShieldAlert,
   Clock,
@@ -14,7 +15,11 @@ import {
   WifiOff,
   ImageOff,
   Network,
-  Camera
+  Camera,
+  CheckSquare,
+  Square,
+  CheckCheck,
+  X,
 } from 'lucide-react';
 import { TacticalCard, TacticalButton } from './TacticalComponents';
 import { ImageLightbox } from './ImageLightbox';
@@ -26,10 +31,13 @@ import { isNetworkAlert, attackLabel } from '../alertKind';
 type AlertTab = 'visual' | 'behaviour';
 
 export const AlertsScreen = () => {
-  const { alerts, connected, loading, error, remove } = useAlerts();
+  const { alerts, connected, loading, error, remove, removeMany } = useAlerts();
+  const { toasts, add: addToast, remove: removeToast } = useToast();
   const [lightbox, setLightbox] = useState<{ url: string; title: string; subtitle: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Alert | null>(null);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
   const [tab, setTab] = useState<AlertTab>('visual');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const visualAlerts = alerts.filter((a) => !isNetworkAlert(a));
   const behaviourAlerts = alerts.filter(isNetworkAlert);
@@ -38,8 +46,55 @@ export const AlertsScreen = () => {
   const criticalCount = filtered.filter((a) => a.severity === 'critical').length;
   const warningCount = filtered.filter((a) => a.severity === 'warning').length;
 
+  // Selection helpers
+  const selectedInTab = filtered.filter((a) => selected.has(a.id));
+  const allSelected = filtered.length > 0 && selectedInTab.length === filtered.length;
+  const someSelected = selectedInTab.length > 0;
+
+  const toggleOne = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      // deselect all in current tab
+      setSelected((prev) => {
+        const next = new Set(prev);
+        filtered.forEach((a) => next.delete(a.id));
+        return next;
+      });
+    } else {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        filtered.forEach((a) => next.add(a.id));
+        return next;
+      });
+    }
+  };
+
+  const clearSelection = () => setSelected(new Set());
+
+  const handleBulkDelete = async () => {
+    const ids = filtered.filter((a) => selected.has(a.id)).map((a) => a.id);
+    const count = ids.length;
+    clearSelection();
+    setPendingBulkDelete(false);
+    await removeMany(ids);
+    addToast(`${count} alert${count !== 1 ? 's' : ''} deleted successfully`, 'success');
+  };
+
+  // Clear selection when switching tabs
+  const switchTab = (t: AlertTab) => {
+    setTab(t);
+    clearSelection();
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24">
       <ImageLightbox
         url={lightbox?.url ?? null}
         title={lightbox?.title}
@@ -47,6 +102,9 @@ export const AlertsScreen = () => {
         onClose={() => setLightbox(null)}
       />
 
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
+
+      {/* Single delete confirm */}
       <ConfirmModal
         open={!!pendingDelete}
         danger
@@ -59,10 +117,25 @@ export const AlertsScreen = () => {
             : `Delete this ${pendingDelete ? attackLabel(pendingDelete.type) : ''} alert? This cannot be undone.`
         }
         onConfirm={() => {
-          if (pendingDelete) remove(pendingDelete.id);
+          if (pendingDelete) {
+            remove(pendingDelete.id);
+            addToast(`Alert deleted successfully`, 'success');
+          }
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      {/* Bulk delete confirm */}
+      <ConfirmModal
+        open={pendingBulkDelete}
+        danger
+        title="Delete Selected Alerts"
+        confirmLabel={`Delete ${selectedInTab.length}`}
+        cancelLabel="Cancel"
+        message={`Delete ${selectedInTab.length} selected alert${selectedInTab.length !== 1 ? 's' : ''}? Any associated snapshots will also be removed from Cloudinary. This cannot be undone.`}
+        onConfirm={handleBulkDelete}
+        onCancel={() => setPendingBulkDelete(false)}
       />
 
       <div className="flex justify-between items-center">
@@ -89,7 +162,7 @@ export const AlertsScreen = () => {
         </div>
       </div>
 
-      {/* Sub-tabs: separate camera (visual) alerts from IDS network (behaviour) alerts */}
+      {/* Sub-tabs */}
       <div className="flex gap-2 border-b border-white/10">
         {([
           { id: 'visual' as AlertTab, label: 'Visual', sub: 'Camera detections', icon: Camera, count: visualAlerts.length },
@@ -97,7 +170,7 @@ export const AlertsScreen = () => {
         ]).map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => switchTab(t.id)}
             className={`
               flex items-center gap-2 px-4 py-3 -mb-px border-b-2 transition-all
               ${tab === t.id
@@ -114,6 +187,68 @@ export const AlertsScreen = () => {
           </button>
         ))}
       </div>
+
+      {/* ── Bulk-action toolbar — fixed at bottom so it's always visible ── */}
+      <AnimatePresence>
+        {someSelected && (
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 40 }}
+            transition={{ duration: 0.2 }}
+            className="fixed bottom-0 left-0 right-0 z-50 flex items-center gap-3 px-6 py-3 bg-surface-low/95 backdrop-blur border-t border-primary-glow/30 shadow-lg"
+          >
+            {/* Select all / deselect all toggle */}
+            <button
+              onClick={toggleAll}
+              className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase text-primary-glow hover:text-white transition-colors"
+            >
+              {allSelected
+                ? <CheckCheck className="w-4 h-4" />
+                : <CheckSquare className="w-4 h-4" />}
+              {allSelected ? 'Deselect All' : 'Select All'}
+            </button>
+
+            <span className="text-text-dim/30 text-xs">|</span>
+
+            <span className="text-[10px] font-mono text-text-dim/60 uppercase">
+              {selectedInTab.length} selected
+            </span>
+
+            <div className="flex-1" />
+
+            <TacticalButton
+              variant="ghost"
+              className="text-[9px] py-1.5 px-4 text-accent-error hover:bg-accent-error/10"
+              onClick={() => setPendingBulkDelete(true)}
+            >
+              <Trash2 className="w-3 h-3 mr-2" />
+              Delete Selected ({selectedInTab.length})
+            </TacticalButton>
+
+            <button
+              onClick={clearSelection}
+              className="text-text-dim/50 hover:text-white transition-colors"
+              title="Clear selection"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Select-all row when nothing selected yet but items exist */}
+      {!someSelected && filtered.length > 0 && (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleAll}
+            className="flex items-center gap-2 text-[9px] font-mono text-text-dim/40 hover:text-primary-glow uppercase transition-colors"
+          >
+            <Square className="w-3.5 h-3.5" />
+            Select All
+          </button>
+        </div>
+      )}
 
       {loading && (
         <div className="text-center py-12 font-mono text-[10px] text-primary-glow uppercase tracking-widest animate-pulse">
@@ -137,6 +272,7 @@ export const AlertsScreen = () => {
 
       <div className="grid grid-cols-1 gap-4">
         {filtered.map((alert, i) => {
+          const isChecked = selected.has(alert.id);
           const subtitle = `${attackLabel(alert.type)} · ${alert.cameraId} · ${alert.location} · ${(alert.confidence * 100).toFixed(1)}%`;
           return (
             <motion.div
@@ -145,11 +281,21 @@ export const AlertsScreen = () => {
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: Math.min(i * 0.05, 0.4) }}
               className={`
-                bg-surface-low border-l-4 p-6 flex gap-6 relative group
+                bg-surface-low border-l-4 p-6 flex gap-4 relative group transition-colors
                 ${alert.severity === 'critical' ? 'border-accent-error' :
                   alert.severity === 'warning' ? 'border-secondary-glow' : 'border-primary-glow'}
+                ${isChecked ? 'ring-1 ring-primary-glow/40 bg-primary-glow/5' : ''}
               `}
             >
+              {/* Always-visible checkbox column */}
+              <button
+                onClick={() => toggleOne(alert.id)}
+                className={`shrink-0 self-center w-5 h-5 flex items-center justify-center transition-colors ${isChecked ? 'text-primary-glow' : 'text-text-dim/30 hover:text-primary-glow'}`}
+                title={isChecked ? 'Deselect' : 'Select'}
+              >
+                {isChecked ? <CheckSquare className="w-5 h-5" /> : <Square className="w-5 h-5" />}
+              </button>
+
               {/* Thumbnail (or icon if no snapshot) */}
               {alert.imageUrl ? (
                 <button
@@ -194,9 +340,11 @@ export const AlertsScreen = () => {
                   </div>
                 </div>
 
-                <p className="text-sm text-text-dim leading-relaxed max-w-3xl">
-                  {alert.description}
-                </p>
+                {tab === 'visual' && (
+                  <p className="text-sm text-text-dim leading-relaxed max-w-3xl">
+                    {alert.description}
+                  </p>
+                )}
 
                 <div className="flex gap-3 pt-2">
                   {alert.imageUrl ? (

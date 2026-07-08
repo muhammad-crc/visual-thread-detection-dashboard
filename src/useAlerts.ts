@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from './types';
-import { getAlerts, deleteAlert, connectAlertSocket } from './api';
+import { getAlerts, deleteAlert, bulkDeleteAlerts, connectAlertSocket } from './api';
 
 /**
  * Live alerts for the current user. The backend already scopes results to the
@@ -54,5 +54,16 @@ export function useAlerts(limit = 100, ownerId?: string) {
     }
   }, [limit, ownerId]);
 
-  return { alerts, connected, loading, error, remove };
+  const removeMany = useCallback(async (ids: string[]) => {
+    const idSet = new Set(ids);
+    setAlerts((prev) => prev.filter((a) => !idSet.has(a.id)));
+    try {
+      await bulkDeleteAlerts(ids);
+    } catch {
+      getAlerts(limit, ownerId).then(setAlerts).catch(() => undefined);
+    }
+  }, [limit, ownerId]);
+
+  return { alerts, connected, loading, error, remove, removeMany };
 }
+

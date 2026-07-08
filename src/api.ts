@@ -48,6 +48,16 @@ export async function deleteAlert(id: string): Promise<void> {
   if (!res.ok && res.status !== 204) throw new Error(`DELETE /alerts/${id} failed: ${res.status}`);
 }
 
+/** Bulk-delete multiple alerts by id. */
+export async function bulkDeleteAlerts(ids: string[]): Promise<void> {
+  const res = await fetch(`${API_URL}/alerts/bulk`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok && res.status !== 204) throw new Error(`DELETE /alerts/bulk failed: ${res.status}`);
+}
+
 export type AlertSocketEvents = {
   onCreated?: (alert: Alert) => void;
   onDeleted?: (id: string) => void;
