@@ -150,16 +150,6 @@ export const AlertsScreen = () => {
             </span>
           </div>
         </div>
-        <div className="flex gap-3">
-          <TacticalButton variant="ghost" className="text-[10px] py-2">
-            <Filter className="w-3 h-3 mr-2" />
-            Filter
-          </TacticalButton>
-          <TacticalButton variant="ghost" className="text-[10px] py-2">
-            <Download className="w-3 h-3 mr-2" />
-            Export
-          </TacticalButton>
-        </div>
       </div>
 
       {/* Sub-tabs */}
